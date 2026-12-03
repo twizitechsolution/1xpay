@@ -28,7 +28,7 @@ async function winpeyCreatePayment(orderId, amount, username, origin) {
   return new Promise((resolve, reject) => {
 
     // Setup public notify and redirect URLs for Winpey payment gateway
-    const publicBaseUrl = process.env.PUBLIC_URL || (origin && !origin.includes('localhost') ? origin : 'https://1xpay.us.cc');
+    const publicBaseUrl = process.env.PUBLIC_URL || (origin && !origin.includes('localhost') ? origin : 'https://1xpay.cc');
     const notifyUrl = `${publicBaseUrl}/api/payment/callback`;
     const redirectUrl = `${publicBaseUrl}/api/payment/return?order_id=${orderId}`;
 
@@ -1045,7 +1045,7 @@ exports.winpeyCreatePayout = async (payoutId, amount, bank, phone) => {
       account_name: holderName,
       account_number: String(bank.account_number).trim(),
       ifsc_code: String(bank.ifsc_code).trim(),
-      notify_url: `${process.env.APP_URL || 'https://1xpay.us.cc'}/api/payment/payout-callback`,
+      notify_url: `${process.env.APP_URL || 'https://1xpay.cc'}/api/payment/payout-callback`,
       currency: 'INR',
       ext: 'payment'
     };
