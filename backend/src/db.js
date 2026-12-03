@@ -1,0 +1,1391 @@
+const dns = require('dns');
+if (dns.setDefaultResultOrder) dns.setDefaultResultOrder('ipv4first');
+const path = require('path');
+const fs = require('fs');
+const bcrypt = require('bcryptjs');
+
+// Load .env reliably whether running locally, in a subdirectory, or in Vercel serverless
+try {
+  require('dotenv').config({ path: path.join(__dirname, '../.env') });
+  require('dotenv').config({ path: path.join(process.cwd(), '.env') });
+  require('dotenv').config();
+} catch (e) {}
+
+// 100% Native aaPanel MySQL Database Architecture
+// All external databases (Supabase, Vercel) have been permanently removed.
+// Firebase is retained strictly for mobile Push Notifications (FCM).
+
+// In-memory representation of our database tables
+let dbData = {
+  users: [],
+  orders: [],
+  bank_accounts: [],
+  transactions: [],
+  user_tasks: [],
+  messages: [],
+  withdrawals: [],
+  disputes: [],
+  otps: {},
+  quotes: {},
+  settings: {
+    level1_commission: 10,
+    level2_commission: 5,
+    level3_commission: 2,
+    telegram_link: "https://t.me/1XPay",
+    payment_mode: "gateway",
+    upi_ids: ""
+  }
+};
+
+// Autoincrement trackers
+let idTrackers = {
+  users: 0,
+  orders: 0,
+  bank_accounts: 0,
+  transactions: 0,
+  user_tasks: 0,
+  messages: 0,
+  withdrawals: 0,
+  disputes: 0
+};
+
+let localStateVersion = 0;
+let lastSyncCheckTime = 0;
+let isHydrated = false;
+let currentHydrationPromise = null;
+let currentSyncPromise = null;
+
+async function syncDbFromMysql() {
+  if (!mysqlPool) return;
+  try {
+    // 0. Ensure schema compatibility for orders columns (compatible with all MySQL and MariaDB versions)
+    const safeAddColumn = async (table, col, def) => {
+      try {
+        await mysqlPool.query(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+      } catch (e) {
+        // Ignore duplicate column or permission notice
+      }
+    };
+    await safeAddColumn('users', 'fcm_tokens', 'TEXT DEFAULT NULL');
+    await safeAddColumn('user_tasks', 'updated_at', 'DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP');
+    await safeAddColumn('disputes', 'order_id', 'VARCHAR(64) DEFAULT NULL');
+    await safeAddColumn('disputes', 'raiser_id', 'INT DEFAULT NULL');
+    await safeAddColumn('disputes', 'reason', 'TEXT DEFAULT NULL');
+    await safeAddColumn('disputes', 'proof_path', 'TEXT DEFAULT NULL');
+    await safeAddColumn('orders', 'receiver_id', 'INT DEFAULT NULL');
+    await safeAddColumn('orders', 'seller_id', 'INT DEFAULT NULL');
+    await safeAddColumn('orders', 'asset_type', 'VARCHAR(20) DEFAULT "INR"');
+    await safeAddColumn('orders', 'timer_expiry', 'VARCHAR(50) DEFAULT NULL');
+    try {
+      await mysqlPool.query("UPDATE orders SET receiver_id = seller_id WHERE receiver_id IS NULL AND seller_id IS NOT NULL");
+      await mysqlPool.query("UPDATE orders SET seller_id = receiver_id WHERE seller_id IS NULL AND receiver_id IS NOT NULL");
+      await mysqlPool.query("UPDATE orders SET asset_type = 'INR' WHERE asset_type IS NULL OR asset_type = ''");
+    } catch (migErr) {}
+
+    // Auto-purge any legacy rogue / test accounts like Earnclub or Official Merchant
+    try {
+      await mysqlPool.query(`
+        DELETE FROM bank_accounts 
+        WHERE LOWER(COALESCE(upi_id, '')) LIKE '%earnclub%'
+           OR LOWER(COALESCE(account_holder, '')) LIKE '%official%'
+           OR LOWER(COALESCE(bank_name, '')) LIKE '%official%'
+      `);
+      await mysqlPool.query(`
+        UPDATE settings SET \`value\` = '' 
+        WHERE \`key\` IN ('admin_receiver_name', 'admin_bank_name') 
+          AND LOWER(COALESCE(\`value\`, '')) LIKE '%official%'
+      `);
+      await mysqlPool.query(`
+        UPDATE settings SET \`value\` = TRIM(BOTH ',' FROM REPLACE(REPLACE(\`value\`, 'Earnclub@apl', ''), 'earnclub@apl', ''))
+        WHERE \`key\` = 'upi_ids' AND LOWER(\`value\`) LIKE '%earnclub%'
+      `);
+    } catch (cleanErr) {}
+
+    const [userRows] = await mysqlPool.query('SELECT * FROM users');
+    if (Array.isArray(userRows)) dbData.users = userRows;
+
+    const [orderRows] = await mysqlPool.query('SELECT * FROM orders');
+    if (Array.isArray(orderRows)) dbData.orders = orderRows;
+
+    const [bankRows] = await mysqlPool.query('SELECT * FROM bank_accounts');
+    if (Array.isArray(bankRows)) dbData.bank_accounts = bankRows;
+
+    const [txnRows] = await mysqlPool.query('SELECT * FROM transactions');
+    if (Array.isArray(txnRows)) dbData.transactions = txnRows;
+
+    const [productRows] = await mysqlPool.query('SELECT * FROM products');
+    if (Array.isArray(productRows)) dbData.products = productRows;
+
+    const [slabRows] = await mysqlPool.query('SELECT * FROM commission_slabs');
+    if (Array.isArray(slabRows)) dbData.commission_slabs = slabRows;
+
+    try {
+      const [wRows] = await mysqlPool.query('SELECT * FROM withdrawals');
+      if (Array.isArray(wRows)) dbData.withdrawals = wRows;
+    } catch (e) {}
+
+    try {
+      const [dRows] = await mysqlPool.query('SELECT * FROM disputes');
+      if (Array.isArray(dRows)) dbData.disputes = dRows;
+    } catch (e) {}
+
+    const [settingsRows] = await mysqlPool.query('SELECT `key`, `value` FROM settings');
+    if (Array.isArray(settingsRows)) {
+      dbData.settings = dbData.settings || {};
+      for (const row of settingsRows) {
+        if (row && row.key) {
+          let val = row.value;
+          try {
+            const parsed = JSON.parse(val);
+            if (typeof parsed === 'number' || typeof parsed === 'boolean') val = parsed;
+          } catch (e) {
+            if (!isNaN(Number(val)) && typeof val === 'string' && val.trim() !== '') val = Number(val);
+          }
+          dbData.settings[row.key] = val;
+        }
+      }
+    }
+    isHydrated = true;
+    console.log(`[Database Sync] Synced from MySQL successfully. Users: ${dbData.users.length}, Orders: ${dbData.orders.length}`);
+  } catch (err) {
+    console.warn('[Database Sync Warning]: Could not sync cache from MySQL:', err.message);
+  }
+}
+
+// Save helpers (MySQL is the single source of truth; no synchronous disk writes)
+function saveDb() {
+  return Promise.resolve();
+}
+
+async function saveDbAsync() {
+  return Promise.resolve();
+}
+
+function getPendingSync() {
+  return Promise.resolve();
+}
+
+function repairMissingCommissions() {
+  let repairedCount = 0;
+  
+  const completedOrders = dbData.orders.filter(o => o.status === 'Completed');
+  const rates = dbData.settings || { level1_commission: 10, level2_commission: 5, level3_commission: 2 };
+  const commissionRates = [
+    Number(rates.level1_commission || 0) / 100,
+    Number(rates.level2_commission || 0) / 100,
+    Number(rates.level3_commission || 0) / 100
+  ];
+
+  for (const order of completedOrders) {
+    const buyer = dbData.users.find(u => u.id == order.user_id);
+    if (!buyer) continue;
+
+    const depositAmountInInr = order.asset_type === 'USDT' ? order.amount * 100.0 : order.amount;
+    let currentParentId = buyer.parent_id;
+
+    for (let level = 1; level <= 3; level++) {
+      if (!currentParentId) break;
+
+      const parent = dbData.users.find(u => u.id == currentParentId);
+      if (!parent) break;
+
+      const rate = commissionRates[level - 1];
+      const commAmount = depositAmountInInr * rate;
+
+      if (commAmount > 0) {
+        const searchDesc = `Level ${level} Commission of ₹${commAmount.toFixed(2)} from member UID: ${buyer.uid} (Order ID: ${order.order_id})`;
+        
+        // Check if transaction already exists for this parent and this order ID
+        const exists = dbData.transactions.some(t => 
+          t.user_id == parent.id && 
+          t.type === 'Commission' && 
+          t.description.includes(order.order_id)
+        );
+
+        if (!exists) {
+          const newId = ++idTrackers.transactions;
+          dbData.transactions.push({
+            id: newId,
+            user_id: parent.id,
+            type: 'Commission',
+            amount: commAmount,
+            balance_after: parent.inr_balance, // fallback
+            description: searchDesc,
+            created_at: order.created_at || new Date().toISOString()
+          });
+          repairedCount++;
+        }
+      }
+
+      currentParentId = parent.parent_id;
+    }
+  }
+
+  if (repairedCount > 0) {
+    console.log(`[Migration] Retroactively seeded ${repairedCount} missing commission transactions.`);
+    saveDb();
+  }
+}
+
+function cleanupErroneousSellerCommissions() {
+  dbData.settings = dbData.settings || {};
+  if (dbData.settings.seller_commissions_cleaned_v1) return;
+
+  let cleaned = 0;
+  const ordersWithReceiver = (dbData.orders || []).filter(o => o.receiver_id && o.receiver_id != 1);
+  
+  if (ordersWithReceiver.length > 0 && Array.isArray(dbData.transactions)) {
+    const keepTransactions = [];
+    for (const t of dbData.transactions) {
+      if (t.type === 'Commission') {
+        const matchingOrder = ordersWithReceiver.find(o => 
+          o.receiver_id == t.user_id && 
+          t.description && 
+          (t.description.includes(o.order_id) || t.description.includes(`UID: ${o.user_id}`))
+        );
+        if (matchingOrder) {
+          const seller = dbData.users.find(u => u.id == t.user_id);
+          if (seller) {
+            seller.bcoin_balance = Math.max(0, (seller.bcoin_balance || 0) - (t.amount || 0));
+            seller.total_earnings = Math.max(0, (seller.total_earnings || 0) - (t.amount || 0));
+            seller.today_profit = Math.max(0, (seller.today_profit || 0) - (t.amount || 0));
+          }
+          cleaned++;
+          continue;
+        }
+      }
+      keepTransactions.push(t);
+    }
+    dbData.transactions = keepTransactions;
+  }
+
+  dbData.settings.seller_commissions_cleaned_v1 = true;
+  if (cleaned > 0) {
+    console.log(`[Migration] Cleaned up ${cleaned} erroneous seller commission transactions.`);
+    saveDb();
+  }
+}
+
+function repairWalletBalancesForOrders23And24() {
+  dbData.settings = dbData.settings || {};
+  if (dbData.settings.orders_repaired_v2) {
+    return;
+  }
+
+  console.log('Running one-off wallet repair for Orders 23 & 24...');
+  
+  // Order 23: amount 500, quota 518.5, expected_income 18.5, user_id 3. Parent 1 commission: 50.
+  const u3 = dbData.users.find(u => u.id == 3);
+  const u1 = dbData.users.find(u => u.id == 1);
+
+  if (u3) {
+    u3.inr_balance += 1037.0; // 518.5 * 2 (for both orders 23 and 24)
+    u3.total_earnings += 37.0; // 18.5 * 2
+    u3.today_profit += 37.0; // 18.5 * 2
+    console.log('Credited User 3 for Orders 23 & 24');
+  }
+
+  if (u1) {
+    u1.inr_balance += 100.0; // 50.0 * 2 (for both orders 23 and 24)
+    u1.total_earnings += 100.0; // 50.0 * 2
+    u1.today_profit += 100.0; // 50.0 * 2
+    console.log('Credited User 1 for Orders 23 & 24 commission');
+  }
+
+  dbData.settings.orders_repaired_v2 = true;
+  saveDb();
+}
+
+function repairHistoryDepositSplits() {
+  dbData.settings = dbData.settings || {};
+  if (dbData.settings.history_split_repaired) {
+    return;
+  }
+
+  console.log('Running retroactive history deposit/income splitting...');
+  let splitCount = 0;
+  const newTransactions = [];
+
+  for (const t of dbData.transactions) {
+    if (t.type === 'Deposit' && t.description && t.description.includes('Deposit completed for Order')) {
+      // Find the order ID
+      const match = t.description.match(/Order\s+([A-Za-z0-9]+)/);
+      if (match && match[1]) {
+        const orderId = match[1];
+        const order = dbData.orders.find(o => o.order_id === orderId);
+        if (order) {
+          const principal = Number(order.amount);
+          const bonus = Number(order.expected_income);
+          
+          if (bonus > 0 && Math.abs(t.amount - (principal + bonus)) < 0.01) {
+            // Split it!
+            const originalBalanceAfter = t.balance_after;
+            
+            // 1. Modify the existing transaction to be just the principal
+            t.amount = principal;
+            t.balance_after = originalBalanceAfter - bonus;
+            t.description = `Deposit principal for Order ${order.order_id}`;
+
+            // 2. Create the new commission transaction for the bonus
+            const newId = ++idTrackers.transactions;
+            newTransactions.push({
+              id: newId,
+              user_id: t.user_id,
+              type: 'Commission',
+              amount: bonus,
+              balance_after: originalBalanceAfter,
+              description: `Interest bonus for Order ${order.order_id}`,
+              created_at: t.created_at
+            });
+
+            splitCount++;
+          }
+        }
+      }
+    }
+  }
+
+  if (newTransactions.length > 0) {
+    dbData.transactions.push(...newTransactions);
+    // Sort transactions by id to maintain chronological consistency
+    dbData.transactions.sort((a, b) => a.id - b.id);
+  }
+
+  dbData.settings.history_split_repaired = true;
+  if (splitCount > 0) {
+    console.log(`Split ${splitCount} unified deposit transactions into principal and bonus entries.`);
+    saveDb();
+  }
+}
+
+function repairWithdrawalTransactionTypes() {
+  dbData.settings = dbData.settings || {};
+
+  let repairedCount = 0;
+  for (const t of dbData.transactions) {
+    if (t.type === 'Commission' && t.description && t.description.toLowerCase().includes('withdrawal')) {
+      t.type = 'Withdraw';
+      repairedCount++;
+    }
+  }
+
+  let bankRepairedCount = 0;
+  for (const t of dbData.transactions) {
+    if (t.type === 'Withdraw') {
+      if (!t.description.startsWith('Bank:')) {
+        const bank = dbData.bank_accounts.find(a => a.user_id == t.user_id && a.status === 'Active');
+        if (bank) {
+          let utr = String(Math.floor(100000000000 + Math.random() * 900000000000));
+          let txid = 'TXN' + String(Math.floor(1000000000 + Math.random() * 9000000000));
+          const utrMatch = (t.description || '').match(/UTR:\s*([0-9a-zA-Z]+)/i);
+          const txidMatch = (t.description || '').match(/TXID:\s*([0-9a-zA-Z]+)/i);
+          if (utrMatch) utr = utrMatch[1];
+          if (txidMatch) txid = txidMatch[1];
+          
+          const amt = Math.abs(t.amount);
+          t.description = `Bank: ${bank.bank_name}, A/C: ${bank.account_number}, Holder: ${bank.account_holder}, UTR: ${utr}, TXID: ${txid}, Note: Debit withdrawal of ₹${amt.toFixed(2)} approved by administrator`;
+          bankRepairedCount++;
+        }
+      }
+    }
+  }
+
+  if (repairedCount > 0 || bankRepairedCount > 0) {
+    console.log(`Withdrawal correction: converted ${repairedCount} types, reformatted ${bankRepairedCount} descriptions to active bank details.`);
+    saveDb();
+  }
+}
+
+function loadDb() {
+  // Database is 100% managed by MySQL. No local JSON file reads.
+}
+
+// MySQL Database Pool for aaPanel / Local Server
+const dbHost = process.env.DB_HOST || '127.0.0.1';
+const dbPort = parseInt(process.env.DB_PORT || '3306', 10);
+const dbUser = process.env.DB_USER || '1xpay_user';
+const dbPassword = process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : '1XPay@2026Secure';
+const dbName = process.env.DB_NAME || '1xpay_db';
+
+let mysqlPool = null;
+try {
+  const mysql = require('mysql2/promise');
+  mysqlPool = mysql.createPool({
+    host: dbHost,
+    port: dbPort,
+    user: dbUser,
+    password: dbPassword,
+    database: dbName,
+    waitForConnections: true,
+    connectionLimit: 25,
+    queueLimit: 0,
+    decimalNumbers: true,
+    dateStrings: true
+  });
+  console.log(`[Database] MySQL Connection Pool successfully initialized for '${dbName}' on ${dbHost}:${dbPort} (User: ${dbUser})`);
+
+  // Test connection immediately and trigger initial sync
+  mysqlPool.query('SELECT 1 as test').then(() => {
+    console.log(`[Database] MySQL Connected successfully! Syncing live cache from MySQL...`);
+    syncDbFromMysql().catch(() => {});
+  }).catch(err => {
+    console.error(`[Database] MySQL Connection Test Warning:`, err.message);
+  });
+} catch (err) {
+  console.error('[Database] Failed to initialize MySQL Pool:', err.message);
+}
+
+async function getSettingsMap() {
+  const settings = {
+    level1_commission: 10,
+    level2_commission: 5,
+    level3_commission: 2,
+    min_plan_amount: 200,
+    max_plan_amount: 100000,
+    telegram_link: "https://t.me/1XPay",
+    telegram_username: "@1XPay",
+    winpey_api_key: "488b923c-2b03-465e-b9df-55d018124e0c",
+    winpey_api_secret: "fc4a56a2439f47c19213c747ee5693c6",
+    payment_mode: "gateway",
+    upi_ids: "",
+    deposit_commission_percent: 3.5,
+    user_commission_percent: 3.5,
+    commission_percent: 3.5
+  };
+
+  try {
+    const rows = await query.all('SELECT `key`, `value` FROM settings');
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        if (row && row.key) {
+          let val = row.value;
+          try {
+            const parsed = JSON.parse(val);
+            if (typeof parsed === 'number' || typeof parsed === 'boolean') {
+              val = parsed;
+            }
+          } catch (e) {
+            if (!isNaN(Number(val)) && typeof val === 'string' && val.trim() !== '') {
+              val = Number(val);
+            }
+          }
+          settings[row.key] = val;
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[getSettingsMap error]:', err.message);
+  }
+  return settings;
+}
+
+async function saveSettingValue(key, value) {
+  try {
+    const valStr = (value === null || value === undefined) ? '' : String(value);
+    await query.run(
+      'INSERT INTO settings (`key`, `value`, `description`) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)',
+      [key, valStr, 'Global platform configuration']
+    );
+    if (dbData.settings) {
+      dbData.settings[key] = value;
+    }
+  } catch (err) {
+    console.error(`[saveSettingValue error for ${key}]:`, err.message);
+  }
+}
+
+function normalizeSql(sql) {
+  return sql.replace(/INSERT\s+OR\s+IGNORE/gi, 'INSERT IGNORE');
+}
+
+const query = {
+  get: async (sql, params = []) => {
+    if (mysqlPool) {
+      try {
+        const [rows] = await mysqlPool.query(normalizeSql(sql), params);
+        return rows && rows.length > 0 ? rows[0] : null;
+      } catch (err) {
+        console.error('[MySQL query.get error]:', err.message, 'SQL:', sql);
+        throw err;
+      }
+    }
+
+    loadDb();
+    const cleanSql = sql.replace(/\s+/g, ' ').trim();
+
+    // 1. SELECT COUNT(*) as count FROM users
+    if (cleanSql.includes('SELECT COUNT(*) as count FROM users')) {
+      return { count: dbData.users.length };
+    }
+
+    // 2. SELECT id FROM users WHERE uid = ?
+    if (cleanSql.startsWith('SELECT id FROM users WHERE uid = ?')) {
+      const user = dbData.users.find(u => u.uid === params[0]);
+      return user ? { id: user.id } : null;
+    }
+
+    // 3. SELECT id FROM users WHERE ref_code = ?
+    if (cleanSql.startsWith('SELECT id FROM users WHERE ref_code = ?')) {
+      const user = dbData.users.find(u => u.ref_code === params[0]);
+      return user ? { id: user.id } : null;
+    }
+
+    // 4. SELECT * FROM users WHERE mobile = ?
+    if (cleanSql.includes('FROM users WHERE mobile = ?')) {
+      const user = dbData.users.find(u => u.mobile === params[0]);
+      return user ? { ...user } : null;
+    }
+
+    // 5. SELECT * FROM users WHERE id = ?
+    if (cleanSql.includes('FROM users WHERE id = ?') || /FROM users WHERE id = \d+/i.test(cleanSql)) {
+      const match = cleanSql.match(/FROM users WHERE id = (\d+)/i);
+      const targetId = params[0] !== undefined ? params[0] : (match ? match[1] : null);
+      const user = dbData.users.find(u => u.id == targetId);
+      return user ? { ...user } : null;
+    }
+
+    // 6. SELECT completed, claimed FROM user_tasks WHERE user_id = ? AND task_key = ?
+    if (cleanSql.startsWith('SELECT completed, claimed FROM user_tasks WHERE user_id = ? AND task_key = ?') ||
+        cleanSql.startsWith('SELECT completed, claimed FROM user_tasks WHERE user_id = ? AND task_key = "set_pin"')) {
+      const key = params[1] || 'set_pin';
+      const task = dbData.user_tasks.find(t => t.user_id == params[0] && t.task_key === key);
+      return task ? { completed: task.completed, claimed: task.claimed } : null;
+    }
+
+    // 7. SELECT completed FROM user_tasks WHERE user_id = ? AND task_key = ?
+    if (cleanSql.startsWith('SELECT completed FROM user_tasks WHERE user_id = ? AND task_key = ?')) {
+      const task = dbData.user_tasks.find(t => t.user_id == params[0] && t.task_key === params[1]);
+      return task ? { completed: task.completed } : null;
+    }
+
+    // 8. SELECT id FROM transactions WHERE user_id = ? AND type = "Newbie Bonus" AND amount = 60.0
+    if (cleanSql.includes('SELECT id FROM transactions WHERE user_id = ? AND type = "Newbie Bonus" AND amount = 60.0')) {
+      const txn = dbData.transactions.find(t => t.user_id == params[0] && t.type === 'Newbie Bonus' && t.amount === 60.0);
+      return txn ? { id: txn.id } : null;
+    }
+
+    // 9. SELECT COUNT(*) as count FROM bank_accounts WHERE user_id = ?
+    if (cleanSql.includes('SELECT COUNT(*) as count FROM bank_accounts WHERE user_id = ?')) {
+      const count = dbData.bank_accounts.filter(a => a.user_id == params[0]).length;
+      return { count };
+    }
+
+    // 10. SELECT * FROM bank_accounts WHERE id = ? AND user_id = ?
+    if (cleanSql.startsWith('SELECT * FROM bank_accounts WHERE id = ? AND user_id = ?')) {
+      const acc = dbData.bank_accounts.find(a => a.id === parseInt(params[0]) && a.user_id == params[1]);
+      return acc ? { ...acc } : null;
+    }
+
+    // 10b. SELECT * FROM bank_accounts WHERE user_id = ? AND status = "Active" LIMIT 1
+    if (cleanSql.includes('FROM bank_accounts WHERE user_id = ?')) {
+      let accounts = dbData.bank_accounts.filter(a => a.user_id == params[0]);
+      if (cleanSql.includes('status = "Active"') || cleanSql.includes("status = 'Active'")) {
+        accounts = accounts.filter(a => a.status === 'Active');
+      }
+      return accounts.length > 0 ? { ...accounts[0] } : null;
+    }
+
+    // 11. SELECT * FROM bank_accounts WHERE id = ?
+    if (cleanSql.startsWith('SELECT * FROM bank_accounts WHERE id = ?')) {
+      const acc = dbData.bank_accounts.find(a => a.id === parseInt(params[0]));
+      return acc ? { ...acc } : null;
+    }
+
+    // 12. SELECT * FROM settings LIMIT 1
+    if (cleanSql.includes('FROM settings')) {
+      dbData.settings = dbData.settings || { level1_commission: 10, level2_commission: 5, level3_commission: 2 };
+      if (dbData.settings.payment_mode === undefined) dbData.settings.payment_mode = "gateway";
+      if (dbData.settings.upi_ids === undefined) dbData.settings.upi_ids = "";
+      return { ...dbData.settings };
+    }
+
+    // 12. SELECT * FROM orders WHERE order_id = ?
+    if (cleanSql.startsWith('SELECT * FROM orders WHERE order_id = ?')) {
+      const ord = dbData.orders.find(o => o.order_id === params[0]);
+      return ord ? { ...ord } : null;
+    }
+
+    // 13. SELECT COUNT(*) as count FROM orders WHERE user_id = ? AND status = "Completed"
+    if (cleanSql.includes('SELECT COUNT(*) as count FROM orders WHERE user_id = ? AND status = "Completed"')) {
+      const count = dbData.orders.filter(o => o.user_id == params[0] && o.status === 'Completed').length;
+      return { count };
+    }
+
+    // 13b. SELECT COUNT(*) as count FROM orders WHERE status = ? / "Status"
+    if (cleanSql.includes('SELECT COUNT(*) as count FROM orders WHERE status =')) {
+      let status = '';
+      if (cleanSql.includes('"Confirming"') || cleanSql.includes("'Confirming'")) status = 'Confirming';
+      else if (cleanSql.includes('"Completed"') || cleanSql.includes("'Completed'")) status = 'Completed';
+      else if (cleanSql.includes('"Canceled"') || cleanSql.includes("'Canceled'")) status = 'Canceled';
+      else status = params[0];
+
+      const count = dbData.orders.filter(o => o.status === status).length;
+      return { count };
+    }
+
+    // 13c. SELECT SUM(amount) as sum FROM orders WHERE status = 'Completed'
+    if (cleanSql.includes('SELECT SUM(amount) as sum FROM orders WHERE status =') && cleanSql.includes('Completed')) {
+      const sum = dbData.orders.filter(o => o.status === 'Completed').reduce((acc, curr) => acc + curr.amount, 0);
+      return { sum };
+    }
+
+    // 14. SELECT SUM(amount) as sum FROM transactions WHERE user_id = ? AND type = "Commission"
+    if (cleanSql.includes('SELECT SUM(amount) as sum FROM transactions WHERE user_id = ? AND type = "Commission"')) {
+      let filtered = dbData.transactions.filter(t => t.user_id == params[0] && t.type === 'Commission');
+      
+      if (params[1]) {
+        // description LIKE ?
+        const likeTerm = params[1].replace(/%/g, '');
+        filtered = filtered.filter(t => t.description.includes(likeTerm));
+      } else if (cleanSql.includes('LIKE "%Level 1%"')) {
+        filtered = filtered.filter(t => t.description.includes('Level 1'));
+      } else if (cleanSql.includes('LIKE "%Level 2%"')) {
+        filtered = filtered.filter(t => t.description.includes('Level 2'));
+      } else if (cleanSql.includes('LIKE "%Level 3%"')) {
+        filtered = filtered.filter(t => t.description.includes('Level 3'));
+      }
+      
+      const sum = filtered.reduce((acc, curr) => acc + curr.amount, 0);
+      return { sum };
+    }
+
+    // 14b. SELECT SUM(amount) as sum FROM transactions WHERE user_id = ? AND type = "Withdraw" AND amount < 0
+    if (cleanSql.includes('SELECT SUM(amount) as sum FROM transactions WHERE user_id = ? AND type = "Withdraw"')) {
+      const sum = dbData.transactions
+        .filter(t => t.user_id == params[0] && t.type === 'Withdraw' && t.amount < 0)
+        .reduce((acc, curr) => acc + curr.amount, 0);
+      return { sum };
+    }
+
+    // 14c. SELECT SUM(amount) as total FROM orders WHERE user_id = ? AND status = "Completed"
+    if (cleanSql.includes('SELECT SUM(amount) as total FROM orders WHERE user_id = ?')) {
+      const sum = dbData.orders
+        .filter(o => o.user_id == params[0] && o.status === 'Completed')
+        .reduce((acc, curr) => acc + curr.amount, 0);
+      return { total: sum };
+    }
+
+    console.warn('Simulated query.get returned default null for:', cleanSql);
+    return null;
+  },
+
+  all: async (sql, params = []) => {
+    if (mysqlPool) {
+      try {
+        const [rows] = await mysqlPool.query(normalizeSql(sql), params);
+        return rows || [];
+      } catch (err) {
+        console.error('[MySQL query.all error]:', err.message, 'SQL:', sql);
+        throw err;
+      }
+    }
+    loadDb();
+    const cleanSql = sql.replace(/\s+/g, ' ').trim();
+
+    // 1. SELECT task_key, completed, claimed FROM user_tasks WHERE user_id = ?
+    if (cleanSql.startsWith('SELECT task_key, completed, claimed FROM user_tasks WHERE user_id = ?')) {
+      return dbData.user_tasks
+        .filter(t => t.user_id == params[0])
+        .map(t => ({ task_key: t.task_key, completed: t.completed, claimed: t.claimed }));
+    }
+
+    // 2. SELECT * FROM bank_accounts WHERE user_id = ? ORDER BY id DESC
+    if (cleanSql.startsWith('SELECT * FROM bank_accounts WHERE user_id = ?')) {
+      const accounts = dbData.bank_accounts.filter(a => a.user_id == params[0]);
+      return [...accounts].reverse();
+    }
+
+    // 2b. SELECT * FROM bank_accounts
+    if (cleanSql.includes('FROM bank_accounts') && !cleanSql.includes('WHERE user_id = ?')) {
+      let list = dbData.bank_accounts || [];
+      if (cleanSql.includes('status = "Active"') || cleanSql.includes("status = 'Active'")) {
+        list = list.filter(a => a.status === 'Active');
+      }
+      return [...list].reverse();
+    }
+
+    // 3. SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC
+    if (cleanSql.startsWith('SELECT * FROM orders WHERE user_id = ?')) {
+      const ords = dbData.orders.filter(o => o.user_id == params[0]);
+      return [...ords].reverse();
+    }
+
+    // 4. SELECT * FROM transactions WHERE user_id = ? ORDER BY id DESC
+    if (cleanSql.startsWith('SELECT * FROM transactions WHERE user_id = ?')) {
+      let txs = dbData.transactions.filter(t => t.user_id == params[0]);
+      if (cleanSql.includes('type = "Withdraw"') || cleanSql.includes("type = 'Withdraw'")) {
+        txs = txs.filter(t => t.type === 'Withdraw');
+      }
+      return [...txs].reverse();
+    }
+
+    // 4b. SELECT FROM transactions
+    if (cleanSql.includes('FROM transactions') && !cleanSql.includes('WHERE user_id = ?')) {
+      let list = dbData.transactions || [];
+      if (cleanSql.includes('type = "Withdraw"') || cleanSql.includes("type = 'Withdraw'")) {
+        list = list.filter(t => t.type === 'Withdraw');
+      }
+      return [...list].reverse();
+    }
+
+    // 5. SELECT id, uid, mobile, created_at FROM users WHERE parent_id = ?
+    if (cleanSql.startsWith('SELECT id, uid, mobile, created_at FROM users WHERE parent_id = ?')) {
+      return dbData.users
+        .filter(u => u.parent_id == params[0])
+        .map(u => ({ id: u.id, uid: u.uid, mobile: u.mobile, created_at: u.created_at }));
+    }
+
+    // 6. SELECT id, uid, mobile, created_at FROM users WHERE parent_id IN (...)
+    if (cleanSql.includes('WHERE parent_id IN')) {
+      // Extract parameter values or parse IN list
+      // Since it's dynamic, let's extract the list from params array or query
+      const match = cleanSql.match(/IN \(([^)]+)\)/);
+      let ids = [];
+      if (match) {
+        ids = match[1].split(',').map(id => parseInt(id.trim()));
+      }
+      return dbData.users
+        .filter(u => ids.includes(u.parent_id))
+        .map(u => ({ id: u.id, uid: u.uid, mobile: u.mobile, created_at: u.created_at }));
+    }
+
+    // 7. SELECT orders.*, users.uid as user_uid, users.mobile as user_mobile FROM orders ...
+    if (cleanSql.includes('SELECT orders.*, users.uid as user_uid')) {
+      const enrichedOrders = dbData.orders.map(o => {
+        const user = dbData.users.find(u => u.id === o.user_id) || {};
+        return {
+          ...o,
+          user_uid: user.uid || '',
+          user_mobile: user.mobile || ''
+        };
+      });
+      return [...enrichedOrders].reverse();
+    }
+
+    // 8. SELECT id, uid, mobile, inr_balance, bcoin_balance, total_earnings, today_profit, created_at FROM users ORDER BY id DESC
+    if (cleanSql.includes('FROM users ORDER BY id DESC') || cleanSql.includes('FROM users ORDER BY id desc')) {
+      const mapped = dbData.users.map(u => ({
+        id: u.id,
+        uid: u.uid,
+        username: u.username,
+        mobile: u.mobile,
+        inr_balance: u.inr_balance,
+        bcoin_balance: u.bcoin_balance,
+        total_earnings: u.total_earnings,
+        today_profit: u.today_profit,
+        created_at: u.created_at
+      }));
+      return [...mapped].reverse();
+    }
+
+    // 9. SELECT * FROM sliders ORDER BY id DESC
+    if (cleanSql.includes('FROM sliders') || cleanSql.includes('SELECT * FROM sliders')) {
+      dbData.sliders = dbData.sliders || [];
+      return [...dbData.sliders].reverse();
+    }
+
+    // 10. SELECT * FROM products
+    if (cleanSql.includes('FROM products') || cleanSql.includes('SELECT * FROM products')) {
+      dbData.products = dbData.products || [];
+      return [...dbData.products];
+    }
+
+    // 11. SELECT * FROM price_ranges
+    if (cleanSql.includes('FROM price_ranges') || cleanSql.includes('SELECT * FROM price_ranges')) {
+      dbData.price_ranges = dbData.price_ranges || [];
+      return [...dbData.price_ranges];
+    }
+
+    // 12. SELECT * FROM messages ORDER BY id DESC
+    if (cleanSql.includes('FROM messages') || cleanSql.includes('SELECT * FROM messages')) {
+      dbData.messages = dbData.messages || [];
+      return [...dbData.messages].reverse();
+    }
+
+    console.warn('Simulated query.all returned default [] for:', cleanSql);
+    return [];
+  },
+
+  run: async (sql, params = []) => {
+    if (mysqlPool) {
+      try {
+        const [result] = await mysqlPool.query(normalizeSql(sql), params);
+        return {
+          lastID: result.insertId,
+          insertId: result.insertId,
+          changes: result.affectedRows,
+          affectedRows: result.affectedRows
+        };
+      } catch (err) {
+        console.error('[MySQL query.run error]:', err.message, 'SQL:', sql);
+        throw err;
+      }
+    }
+    loadDb();
+    const cleanSql = sql.replace(/\s+/g, ' ').trim();
+
+    // --- INSERT STATEMENTS ---
+    if (cleanSql.startsWith('INSERT INTO') || cleanSql.startsWith('INSERT OR IGNORE INTO')) {
+      let table = '';
+      if (cleanSql.includes('INTO users')) table = 'users';
+      else if (cleanSql.includes('INTO orders')) table = 'orders';
+      else if (cleanSql.includes('INTO bank_accounts')) table = 'bank_accounts';
+      else if (cleanSql.includes('INTO transactions')) table = 'transactions';
+      else if (cleanSql.includes('INTO user_tasks')) table = 'user_tasks';
+      else if (cleanSql.includes('INTO sliders')) table = 'sliders';
+      else if (cleanSql.includes('INTO products')) table = 'products';
+      else if (cleanSql.includes('INTO price_ranges')) table = 'price_ranges';
+      else if (cleanSql.includes('INTO messages')) table = 'messages';
+
+      if (table) {
+        idTrackers[table]++;
+        const newId = idTrackers[table];
+        let record = { id: newId, created_at: new Date().toISOString() };
+
+        if (table === 'users') {
+          // INSERT INTO users (uid, mobile, password_hash, pin, ref_code, parent_id, inr_balance, bcoin_balance, total_earnings, today_profit, yesterday_profit)
+          if (params.length === 11) {
+            record = {
+              ...record,
+              uid: params[0],
+              mobile: params[1],
+              password_hash: params[2],
+              pin: params[3],
+              ref_code: params[4],
+              parent_id: params[5],
+              inr_balance: params[6],
+              bcoin_balance: params[7],
+              usdt_balance: 0.0,
+              total_earnings: params[8],
+              today_profit: params[9],
+              yesterday_profit: params[10]
+            };
+          } else {
+            // INSERT INTO users (uid, mobile, password_hash, ref_code, parent_id)
+            record = {
+              ...record,
+              uid: params[0],
+              mobile: params[1],
+              password_hash: params[2],
+              pin: null,
+              ref_code: params[3],
+              parent_id: params[4],
+              inr_balance: 0.0,
+              bcoin_balance: 0.0,
+              usdt_balance: 0.0,
+              total_earnings: 0.0,
+              today_profit: 0.0,
+              yesterday_profit: 0.0
+            };
+          }
+        } 
+        else if (table === 'orders') {
+          // INSERT INTO orders (order_id, user_id, asset_type, amount, expected_income, quota, status)
+          record = {
+            ...record,
+            order_id: params[0],
+            user_id: params[1],
+            asset_type: params[2],
+            amount: params[3],
+            expected_income: params[4],
+            quota: params[5],
+            status: params[6] || 'Confirming',
+            utr: params.length === 8 ? params[7] : null
+          };
+        }
+        else if (table === 'bank_accounts') {
+          if (params.length === 6) {
+            record = {
+              ...record,
+              user_id: params[0],
+              bank_name: params[1],
+              account_holder: params[2],
+              account_number: params[3],
+              ifsc_code: params[4],
+              upi_id: params[5],
+              status: 'Active'
+            };
+          } else {
+            record = {
+              ...record,
+              user_id: params[0],
+              bank_name: params[1],
+              account_holder: params[2],
+              account_number: params[3],
+              ifsc_code: params[4],
+              status: params[5] || 'Active'
+            };
+          }
+        }
+        else if (table === 'transactions') {
+          // Check if params are shifted (when type is hardcoded in SQL: VALUES (?, 'Deposit/Commission/Withdraw', ?, ?, ?))
+          if (params.length === 4) {
+            let inferredType = 'Commission';
+            if (cleanSql.includes("'Deposit'")) {
+              inferredType = 'Deposit';
+            } else if (cleanSql.includes("'Withdraw'")) {
+              inferredType = 'Withdraw';
+            } else if (cleanSql.includes("'Task Reward'")) {
+              inferredType = 'Task Reward';
+            }
+            
+            record = {
+              ...record,
+              user_id: params[0],
+              type: inferredType,
+              amount: params[1],
+              balance_after: params[2],
+              description: params[3]
+            };
+          } else {
+            // Standard 5 parameter insert
+            record = {
+              ...record,
+              user_id: params[0],
+              type: params[1],
+              amount: params[2],
+              balance_after: params[3],
+              description: params[4]
+            };
+          }
+        }
+        else if (table === 'user_tasks') {
+          // INSERT OR IGNORE INTO user_tasks (user_id, task_key, completed, claimed)
+          // Check uniqueness (user_id + task_key)
+          const exists = dbData.user_tasks.find(t => t.user_id === params[0] && t.task_key === params[1]);
+          if (exists) {
+            return { lastID: exists.id, changes: 0 };
+          }
+          record = {
+            ...record,
+            user_id: params[0],
+            task_key: params[1],
+            completed: params[2] || 0,
+            claimed: params[3] || 0
+          };
+        }
+        else if (table === 'sliders') {
+          // INSERT INTO sliders (image_data) VALUES (?)
+          record = {
+            ...record,
+            image_data: params[0]
+          };
+        }
+        else if (table === 'products') {
+          // INSERT INTO products (name, amount, income, quota, color, type, percent)
+          record = {
+            ...record,
+            name: params[0],
+            amount: Number(params[1]),
+            income: Number(params[2]),
+            quota: Number(params[3]),
+            color: params[4],
+            type: params[5],
+            percent: params[6]
+          };
+        }
+        else if (table === 'price_ranges') {
+          // INSERT INTO price_ranges (label, min_val, max_val)
+          record = {
+            ...record,
+            label: params[0],
+            min_val: Number(params[1]),
+            max_val: Number(params[2])
+          };
+        }
+        else if (table === 'messages') {
+          // INSERT INTO messages (title, content)
+          record = {
+            ...record,
+            title: params[0],
+            content: params[1]
+          };
+        }
+
+        dbData[table].push(record);
+        await saveDbAsync();
+        return { lastID: newId, changes: 1 };
+      }
+    }
+
+    // --- UPDATE STATEMENTS ---
+    if (cleanSql.startsWith('UPDATE')) {
+      let changes = 0;
+      
+       // 1. UPDATE users SET password_hash = ? WHERE id = ?
+      if (cleanSql.includes('UPDATE users SET password_hash = ? WHERE id = ?')) {
+        const user = dbData.users.find(u => u.id == params[1]);
+        if (user) {
+          user.password_hash = params[0];
+          changes = 1;
+        }
+      }
+      // 1b. UPDATE users SET bcoin_balance = ? WHERE id = ?
+      else if (cleanSql.includes('UPDATE users SET bcoin_balance = ? WHERE id = ?')) {
+        const user = dbData.users.find(u => u.id == params[1]);
+        if (user) {
+          user.bcoin_balance = Number(params[0]);
+          changes = 1;
+        }
+      }
+      
+      // 2. UPDATE users SET pin = ? WHERE id = ?
+      else if (cleanSql.includes('UPDATE users SET pin = ? WHERE id = ?')) {
+        const user = dbData.users.find(u => u.id == params[1]);
+        if (user) {
+          user.pin = params[0];
+          changes = 1;
+        }
+      }
+
+      // 3. UPDATE user_tasks SET completed = 1 WHERE user_id = ? AND task_key = ?
+      else if (cleanSql.includes('UPDATE user_tasks SET completed = 1')) {
+        const task = dbData.user_tasks.find(t => t.user_id == params[0] && t.task_key === params[1]);
+        if (task) {
+          task.completed = 1;
+          task.updated_at = new Date().toISOString();
+          changes = 1;
+        }
+      }
+
+      // 4. UPDATE users SET bcoin_balance = bcoin_balance + 20 WHERE id = ?
+      else if (cleanSql.includes('UPDATE users SET bcoin_balance = bcoin_balance + 20 WHERE id = ?')) {
+        const user = dbData.users.find(u => u.id == params[0]);
+        if (user) {
+          user.bcoin_balance += 20;
+          changes = 1;
+        }
+      }
+
+      // 5. UPDATE users SET inr_balance = inr_balance + 60 WHERE id = ?
+      else if (cleanSql.includes('UPDATE users SET inr_balance = inr_balance + 60 WHERE id = ?')) {
+        const user = dbData.users.find(u => u.id == params[0]);
+        if (user) {
+          user.inr_balance += 60;
+          changes = 1;
+        }
+      }
+
+      // 5b. UPDATE users SET username = ? WHERE id = ?
+      else if (cleanSql.includes('UPDATE users SET username = ? WHERE id = ?')) {
+        const user = dbData.users.find(u => u.id == params[1]);
+        if (user) {
+          user.username = params[0];
+          changes = 1;
+        }
+      }
+
+      // 6. UPDATE user_tasks SET claimed = 1 WHERE user_id = ? AND task_key IN (...)
+      else if (cleanSql.includes('UPDATE user_tasks SET claimed = 1 WHERE user_id = ?')) {
+        dbData.user_tasks
+          .filter(t => t.user_id == params[0] && ['set_pin', 'add_support', 'join_bot'].includes(t.task_key))
+          .forEach(t => {
+            t.claimed = 1;
+            changes++;
+          });
+      }
+
+      // 7. UPDATE bank_accounts SET status = ? WHERE id = ?
+      else if (cleanSql.includes('UPDATE bank_accounts SET status = ? WHERE id = ?')) {
+        const acc = dbData.bank_accounts.find(a => a.id === parseInt(params[1]));
+        if (acc) {
+          acc.status = params[0];
+          changes = 1;
+        }
+      }
+
+      // 8. UPDATE settings SET level1_commission = ?, level2_commission = ?, level3_commission = ?
+      else if (cleanSql.includes('UPDATE settings SET')) {
+        dbData.settings = {
+          ...dbData.settings,
+          level1_commission: Number(params[0]),
+          level2_commission: Number(params[1]),
+          level3_commission: Number(params[2]),
+          telegram_link: params[3] !== undefined ? params[3] : (dbData.settings.telegram_link || "https://t.me/1XPay"),
+          winpey_api_key: params[4] !== undefined ? params[4] : (dbData.settings.winpey_api_key || "488b923c-2b03-465e-b9df-55d018124e0c"),
+          winpey_api_secret: params[5] !== undefined ? params[5] : (dbData.settings.winpey_api_secret || "fc4a56a2439f47c19213c747ee5693c6"),
+          payment_mode: params[6] !== undefined ? params[6] : (dbData.settings.payment_mode || "gateway"),
+          upi_ids: params[7] !== undefined ? params[7] : (dbData.settings.upi_ids || "")
+        };
+        changes = 1;
+      }
+
+      // 8. UPDATE orders SET status = "Completed"...
+      else if (cleanSql.includes('UPDATE orders SET status = "Completed"')) {
+        const orderIdParam = params.length > 1 ? params[1] : params[0];
+        const utrParam = params.length > 1 ? params[0] : null;
+        const ord = dbData.orders.find(o => o.order_id === orderIdParam);
+        if (ord) {
+          ord.status = 'Completed';
+          if (utrParam) ord.utr = utrParam;
+          changes = 1;
+        }
+      }
+
+      // 9. UPDATE orders SET status = "Canceled"...
+      else if (cleanSql.includes('UPDATE orders SET status = "Canceled"')) {
+        const orderIdParam = params.length > 1 ? params[1] : params[0];
+        const ord = dbData.orders.find(o => o.order_id === orderIdParam);
+        if (ord) {
+          ord.status = 'Canceled';
+          changes = 1;
+        }
+      }
+
+      // 10. UPDATE orders SET utr = ? WHERE order_id = ?
+      else if (cleanSql.includes('UPDATE orders SET utr = ? WHERE order_id = ?')) {
+        const ord = dbData.orders.find(o => o.order_id === params[1]);
+        if (ord) {
+          ord.utr = params[0];
+          changes = 1;
+        }
+      }
+
+      // 11. UPDATE users SET inr_balance = ?, total_earnings = ?, today_profit = ? WHERE id = ?
+      else if (cleanSql.includes('UPDATE users SET inr_balance = ?, total_earnings = ?, today_profit = ? WHERE id = ?')) {
+        const user = dbData.users.find(u => u.id == params[3]);
+        if (user) {
+          user.inr_balance = Number(params[0]);
+          user.total_earnings = Number(params[1]);
+          user.today_profit = Number(params[2]);
+          changes = 1;
+        }
+      }
+
+      // 11b. UPDATE users SET inr_balance = ?, bcoin_balance = ?, total_earnings = ?, today_profit = ? WHERE id = ?
+      else if (cleanSql.includes('UPDATE users SET') && cleanSql.includes('bcoin_balance = ?')) {
+        const user = dbData.users.find(u => u.id == params[4]);
+        if (user) {
+          user.inr_balance = Number(params[0]);
+          user.bcoin_balance = Number(params[1]);
+          user.total_earnings = Number(params[2]);
+          user.today_profit = Number(params[3]);
+          changes = 1;
+        }
+      }
+
+      // 5. UPDATE products SET name = ?, amount = ?, income = ?, quota = ?, color = ?, type = ?, percent = ? WHERE id = ?
+      if (cleanSql.includes('UPDATE products SET name = ?')) {
+        const prod = dbData.products.find(p => p.id === parseInt(params[7]));
+        if (prod) {
+          prod.name = params[0];
+          prod.amount = Number(params[1]);
+          prod.income = Number(params[2]);
+          prod.quota = Number(params[3]);
+          prod.color = params[4];
+          prod.type = params[5];
+          prod.percent = params[6];
+          changes = 1;
+        }
+      }
+
+      if (changes > 0) {
+        await saveDbAsync();
+        return { changes };
+      }
+    }
+
+    // --- DELETE STATEMENTS ---
+    if (cleanSql.startsWith('DELETE FROM')) {
+      let changes = 0;
+      // 1. DELETE FROM bank_accounts WHERE id = ? AND user_id = ?
+      if (cleanSql.includes('DELETE FROM bank_accounts WHERE id = ? AND user_id = ?')) {
+        const prevLength = dbData.bank_accounts.length;
+        dbData.bank_accounts = dbData.bank_accounts.filter(a => !(a.id === parseInt(params[0]) && a.user_id === params[1]));
+        changes = prevLength - dbData.bank_accounts.length;
+      }
+      // 2. DELETE FROM sliders WHERE id = ?
+      else if (cleanSql.includes('DELETE FROM sliders WHERE id = ?')) {
+        const prevLength = dbData.sliders.length;
+        dbData.sliders = dbData.sliders.filter(s => s.id !== parseInt(params[0]));
+        changes = prevLength - dbData.sliders.length;
+      }
+      // 3. DELETE FROM products WHERE id = ?
+      else if (cleanSql.includes('DELETE FROM products WHERE id = ?')) {
+        const prevLength = dbData.products.length;
+        dbData.products = dbData.products.filter(p => p.id !== parseInt(params[0]));
+        changes = prevLength - dbData.products.length;
+      }
+      // 4. DELETE FROM price_ranges WHERE id = ?
+      else if (cleanSql.includes('DELETE FROM price_ranges WHERE id = ?')) {
+        const prevLength = dbData.price_ranges.length;
+        dbData.price_ranges = dbData.price_ranges.filter(r => r.id !== parseInt(params[0]));
+        changes = prevLength - dbData.price_ranges.length;
+      }
+      // 5. DELETE FROM messages WHERE id = ?
+      else if (cleanSql.includes('DELETE FROM messages WHERE id = ?')) {
+        const prevLength = dbData.messages.length;
+        dbData.messages = dbData.messages.filter(m => m.id !== parseInt(params[0]));
+        changes = prevLength - dbData.messages.length;
+      }
+
+      if (changes > 0) {
+        await saveDbAsync();
+      }
+      return { changes };
+    }
+
+    console.warn('Simulated query.run executed no changes for:', cleanSql);
+    return { changes: 0 };
+  }
+};
+
+function runStartupMigrations() {
+  try {
+    let modified = false;
+    dbData.users.forEach(u => {
+      if (!u.username) {
+        u.username = u.uid === 'M118248' ? 'Bee_dg9mz6bc' : `1XPay_${u.uid}`;
+        modified = true;
+      }
+      if (u.is_blocked === undefined) {
+        u.is_blocked = false;
+        modified = true;
+      }
+    });
+
+    cleanupErroneousSellerCommissions();
+    repairWalletBalancesForOrders23And24();
+    repairHistoryDepositSplits();
+    repairWithdrawalTransactionTypes();
+
+    let fixedBalancesCount = 0;
+    dbData.users.forEach(u => {
+      if (u.bcoin_balance < 0) {
+        const original = u.bcoin_balance;
+        u.bcoin_balance = Math.abs(u.bcoin_balance);
+        console.log(`[Repair] Converted negative T-Coin balance for user ${u.username} (UID: ${u.uid}) from ${original} to ${u.bcoin_balance}`);
+        fixedBalancesCount++;
+        modified = true;
+      }
+    });
+
+    if (modified || fixedBalancesCount > 0) {
+      saveDb();
+    }
+  } catch (err) {
+    console.error('[Startup Migrations Error]:', err.message);
+  }
+}
+
+// Database initialization on server start
+async function initDb() {
+  if (mysqlPool) {
+    console.log('[Database Init] Initializing database state from local MySQL...');
+    await syncDbFromMysql();
+  }
+  isHydrated = true;
+}
+
+function saveBase64File(base64Str, prefix) {
+  if (!base64Str) return null;
+  if (base64Str.startsWith('/') || base64Str.startsWith('http')) return base64Str;
+  
+  try {
+    const matches = base64Str.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
+    if (!matches || matches.length !== 3) {
+      return null;
+    }
+    const type = matches[1];
+    const buffer = Buffer.from(matches[2], 'base64');
+    let ext = 'png';
+    if (type.includes('jpeg') || type.includes('jpg')) ext = 'jpg';
+    else if (type.includes('pdf')) ext = 'pdf';
+    else if (type.includes('webp')) ext = 'webp';
+
+    const filename = `${prefix}_${Date.now()}_${Math.floor(Math.random() * 1000)}.${ext}`;
+    const uploadsDir = path.join(__dirname, '../public/uploads');
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+    }
+    const filePath = path.join(uploadsDir, filename);
+    fs.writeFileSync(filePath, buffer);
+    return `/uploads/${filename}`;
+  } catch (err) {
+    console.error('Error saving base64 file:', err);
+    return null;
+  }
+}
+
+function getBonusForAmount(amount) {
+  loadDb();
+  const amt = Number(amount);
+  if (isNaN(amt) || amt <= 0) return 0;
+  
+  const globalSettingPct = dbData.settings?.deposit_commission_percent ?? dbData.settings?.user_commission_percent ?? dbData.settings?.commission_percent;
+
+  const slabs = (dbData.commission_slabs && dbData.commission_slabs.length > 0)
+    ? dbData.commission_slabs
+    : [{ id: 1, min_amount: 1, max_amount: 1000000, commission_percent: Number(globalSettingPct ?? 3.5), flat_bonus: 0 }];
+  
+  const sorted = [...slabs].sort((a, b) => Number(a.min_amount) - Number(b.min_amount));
+  const matched = sorted.find(s => amt >= Number(s.min_amount) && amt <= Number(s.max_amount));
+  
+  if (matched) {
+    const pctBonus = amt * (Number(matched.commission_percent) / 100);
+    const flatBonus = Number(matched.flat_bonus || 0);
+    return Number((pctBonus + flatBonus).toFixed(2));
+  }
+  
+  if (sorted.length > 0) {
+    if (amt > Number(sorted[sorted.length - 1].max_amount)) {
+      const top = sorted[sorted.length - 1];
+      const pctBonus = amt * (Number(top.commission_percent) / 100);
+      const flatBonus = Number(top.flat_bonus || 0);
+      return Number((pctBonus + flatBonus).toFixed(2));
+    } else if (amt < Number(sorted[0].min_amount)) {
+      const bot = sorted[0];
+      const pctBonus = amt * (Number(bot.commission_percent) / 100);
+      const flatBonus = Number(bot.flat_bonus || 0);
+      return Number((pctBonus + flatBonus).toFixed(2));
+    }
+  }
+
+  const fallbackPct = Number(globalSettingPct ?? 3.5);
+  return Number((amt * (fallbackPct / 100)).toFixed(2));
+}
+
+function getBonusSlabLabelForAmount(amount) {
+  loadDb();
+  const amt = Number(amount);
+  if (isNaN(amt) || amt <= 0) return 'Dynamic Bonus';
+
+  const globalSettingPct = dbData.settings?.deposit_commission_percent ?? dbData.settings?.user_commission_percent ?? dbData.settings?.commission_percent;
+
+  const slabs = (dbData.commission_slabs && dbData.commission_slabs.length > 0)
+    ? dbData.commission_slabs
+    : [{ id: 1, min_amount: 1, max_amount: 1000000, commission_percent: Number(globalSettingPct ?? 3.5), flat_bonus: 0 }];
+
+  const sorted = [...slabs].sort((a, b) => Number(a.min_amount) - Number(b.min_amount));
+  const matched = sorted.find(s => amt >= Number(s.min_amount) && amt <= Number(s.max_amount)) || (sorted.length > 0 ? (amt < Number(sorted[0].min_amount) ? sorted[0] : sorted[sorted.length - 1]) : null);
+
+  if (matched) {
+    const flat = Number(matched.flat_bonus || 0);
+    return flat > 0 ? `${matched.commission_percent}%+${flat}` : `${matched.commission_percent}%`;
+  }
+
+  return `${globalSettingPct ?? 3.5}%`;
+}
+
+module.exports = {
+  db: {},
+  mysqlPool,
+  query,
+  initDb,
+  dbData,
+  idTrackers,
+  saveDb,
+  saveDbAsync,
+  getPendingSync,
+  loadDb,
+  syncDbFromMysql,
+  getSettingsMap,
+  saveSettingValue,
+  saveBase64File,
+  getBonusForAmount,
+  getBonusSlabLabelForAmount,
+  isHydratedStatus: () => isHydrated,
+  getLocalVersion: () => localStateVersion
+};
+
+

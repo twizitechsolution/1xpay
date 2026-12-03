@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">1XPay</string>
+    <string name="title_activity_main">1XPay</string>
+    <string name="package_name">com.onexpay.app</string>
+    <string name="custom_url_scheme">com.onexpay.app</string>
+</resources>

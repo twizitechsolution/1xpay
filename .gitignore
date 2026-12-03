@@ -1,0 +1,13 @@
+node_modules/
+admin-panel/dist/
+.DS_Store
+*.log
+backend/public/uploads/
+backend/.env
+backend/.env.production
+backend/src/firebase-service-account.json
+*.jks
+frontend/android/.gradle/
+frontend/android/app/build/
+scratch/
+*.zip

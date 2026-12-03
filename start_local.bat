@@ -1,0 +1,13 @@
+@echo off
+echo Starting 1XPay Local Servers...
+
+echo Starting Express.js Backend on http://localhost:5015...
+start "1XPay Backend" cmd /k "cd /d C:\Users\beher\Desktop\Project\1xpay\backend && npm.cmd start"
+
+echo Starting Mobile Client App (Vite Preview/Dev Server)...
+start "1XPay Frontend" cmd /k "cd /d C:\Users\beher\Desktop\Project\1xpay\frontend && npm.cmd run preview -- --port 5173 --host"
+
+echo Starting Admin Panel Dashboard (Vite Dev Server)...
+start "1XPay Admin Panel" cmd /k "cd /d C:\Users\beher\Desktop\Project\1xpay\admin-panel && npm.cmd run dev"
+
+echo All servers starting up! Check the separate console windows.

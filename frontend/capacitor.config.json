@@ -1,0 +1,17 @@
+{
+  "appId": "com.onexpay.app",
+  "appName": "1XPay",
+  "webDir": "dist",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  }
+}
