@@ -7,10 +7,10 @@
         </trust-anchors>
     </base-config>
     <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">1xpay.live</domain>
+        <domain includeSubdomains="true">www.1xpay.live</domain>
         <domain includeSubdomains="true">1xpay.cc</domain>
-        <domain includeSubdomains="true">1xpay.us.cc</domain>
         <domain includeSubdomains="true">winpey.us.cc</domain>
-        <domain includeSubdomains="true">1xpay-backend.vercel.app</domain>
         <domain includeSubdomains="true">localhost</domain>
         <domain includeSubdomains="true">127.0.0.1</domain>
     </domain-config>

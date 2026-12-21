@@ -122,23 +122,24 @@ async function verifyAndConsumeOtp(mobile, otp) {
 }
 
 exports.sendOtp = async (req, res) => {
-  const { mobile, isSignup } = req.body;
-  if (!mobile || mobile.length < 10) {
-    return res.status(400).json({ error: 'Please enter a valid 10-digit number' });
-  }
-
-  // Check user existence based on whether request is for Signup or Login/Reset
-  const existingUser = await query.get('SELECT id FROM users WHERE mobile = ?', [mobile]);
-
-  if (isSignup) {
-    if (existingUser) {
-      return res.status(400).json({ error: 'Mobile number already registered. Please sign in.' });
+  try {
+    const { mobile, isSignup } = req.body || {};
+    if (!mobile || mobile.length < 10) {
+      return res.status(400).json({ error: 'Please enter a valid 10-digit number' });
     }
-  } else {
-    if (!existingUser) {
-      return res.status(400).json({ error: 'Mobile number not registered. Please sign up first.' });
+
+    // Check user existence based on whether request is for Signup or Login/Reset
+    const existingUser = await query.get('SELECT id FROM users WHERE mobile = ?', [mobile]);
+
+    if (isSignup) {
+      if (existingUser) {
+        return res.status(400).json({ error: 'Mobile number already registered. Please sign in.' });
+      }
+    } else {
+      if (!existingUser) {
+        return res.status(400).json({ error: 'Mobile number not registered. Please sign up first.' });
+      }
     }
-  }
 
   // Generate a simple 6-digit OTP
   const otp = String(Math.floor(100000 + Math.random() * 900000));
@@ -179,10 +180,14 @@ exports.sendOtp = async (req, res) => {
   // Trigger SMS Gateway dispatch asynchronously so client responds instantly
   dispatchSms();
 
-  return res.json({ 
-    success: true, 
-    message: 'OTP sent successfully!'
-  });
+    return res.json({ 
+      success: true, 
+      message: 'OTP sent successfully!'
+    });
+  } catch (err) {
+    console.error('[sendOtp Error]:', err.message);
+    return res.status(500).json({ error: 'Database temporarily unavailable. Please try again.' });
+  }
 };
 
 exports.signup = async (req, res) => {

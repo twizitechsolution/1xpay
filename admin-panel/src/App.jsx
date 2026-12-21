@@ -8,7 +8,7 @@ import SettingsManager from './components/SettingsManager';
 import DisputeManager from './components/DisputeManager';
 import ReportsManager from './components/ReportsManager';
 
-// Dynamic API Base URL: automatically adapts to 1xpay.us.cc or current window origin
+// Dynamic API Base URL: automatically adapts to 1xpay.live or current window origin
 const getApiBase = () => {
   if (typeof window !== 'undefined' && window.location && window.location.origin) {
     if (window.location.protocol.startsWith('http')) {
@@ -244,21 +244,21 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
       <aside className={`fixed top-0 bottom-0 left-0 z-50 w-64 md:static md:translate-x-0 flex flex-col justify-between shrink-0 select-none border-r theme-transition transition-transform duration-300 ease-in-out ${
         isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
       } ${
-        theme === 'dark' ? 'bg-[#131427] border-[#1b1c34]/50' : 'bg-white border-slate-200'
+        theme === 'dark' ? 'bg-[#081C33] border-[#28C2FF]/20' : 'bg-white border-slate-200'
       }`}>
         <div>
           {/* Brand header */}
-          <div className={`h-16 flex items-center justify-between px-6 border-b theme-transition ${
-            theme === 'dark' ? 'border-[#1b1c34]/50' : 'border-slate-100'
+          <div className={`h-16 flex items-center justify-between px-5 border-b theme-transition ${
+            theme === 'dark' ? 'border-[#28C2FF]/20 bg-[#06182C]/70' : 'border-slate-100'
           }`}>
-            <div className="flex items-center gap-3.5">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center font-black text-white text-xs shadow-md shadow-blue-500/20 select-none">1X</div>
-              <div>
-                <span className={`font-black text-sm tracking-wider uppercase block leading-none ${
-                  theme === 'dark' ? 'text-white' : 'text-slate-900'
-                }`}>1XPay</span>
-                <span className="block text-[8px] text-slate-500 font-black tracking-[0.1em] uppercase mt-1">Management</span>
-              </div>
+            <div className="flex items-center gap-2.5">
+              {theme === 'dark' ? (
+                <img src="/admin/1xpay-logo-real.png" alt="1XPay" className="h-7 w-auto object-contain" />
+              ) : (
+                <div className="h-8 px-2.5 rounded-lg bg-[#081C33] flex items-center justify-center shadow-sm">
+                  <img src="/admin/1xpay-logo-real.png" alt="1XPay" className="h-5 w-auto object-contain" />
+                </div>
+              )}
             </div>
             {/* Close button inside sidebar on mobile */}
             <button 
@@ -494,7 +494,7 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
                       >
                         <div className="truncate">
                           <span className="font-bold block group-hover:text-violet-500 transition-colors truncate">{adminName}</span>
-                          <span className="text-[10px] text-slate-500 block truncate">admin@1xpay.online</span>
+                          <span className="text-[10px] text-slate-500 block truncate">admin@1xpay.live</span>
                         </div>
                         <i className="fas fa-pen text-slate-500 text-[10px] opacity-0 group-hover:opacity-100 transition-all ml-2 shrink-0" />
                       </div>
@@ -728,17 +728,18 @@ const Login = ({ setToken }) => {
   };
 
   return (
-    <div className="w-screen h-screen flex items-center justify-center bg-[#0d0d1a] font-sans p-4 relative overflow-hidden">
+    <div className="w-screen h-screen flex items-center justify-center bg-[#051324] font-sans p-4 relative overflow-hidden">
       {/* Decorative gradients */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-violet-600 rounded-full blur-3xl opacity-10 pointer-events-none"></div>
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-red-600 rounded-full blur-3xl opacity-10 pointer-events-none"></div>
+      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-[#28C2FF] rounded-full blur-3xl opacity-15 pointer-events-none"></div>
+      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-[#17B877] rounded-full blur-3xl opacity-10 pointer-events-none"></div>
 
-      <div className="w-full max-w-sm bg-[#131427] border border-[#1b1c34]/80 rounded-[2rem] p-8 shadow-2xl relative">
+      <div className="w-full max-w-sm bg-[#0D2644] border border-[#28C2FF]/25 rounded-2xl p-8 shadow-2xl relative overflow-hidden">
+        <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#28C2FF] via-[#0077E6] to-[#1AC276]"></div>
         {/* Header */}
-        <div className="flex flex-col items-center mb-8">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center font-black text-xl text-white shadow-lg shadow-blue-500/20 mb-4 select-none">1X</div>
-          <h2 className="text-lg font-black tracking-widest text-white uppercase">1XPay <span className="text-blue-500">Admin</span></h2>
-          <p className="text-[10px] text-slate-500 mt-1 font-bold uppercase tracking-wider select-none">Enter credential details below</p>
+        <div className="flex flex-col items-center mb-7">
+          <img src="/admin/1xpay-logo-real.png" alt="1XPay" className="h-10 w-auto object-contain mb-3 select-none" />
+          <h2 className="text-xs font-black tracking-[0.2em] text-[#28C2FF] uppercase">Payment Control <span className="text-[#1AC276]">Admin</span></h2>
+          <p className="text-[10px] text-[#84A5C7] mt-1 font-bold uppercase tracking-wider select-none">1XPay &bull; Verified Access</p>
         </div>
 
         {error && (
