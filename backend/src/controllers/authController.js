@@ -148,17 +148,17 @@ exports.sendOtp = async (req, res) => {
   // Trigger SMS Gateway dispatch with non-blocking resilience
   const dispatchSms = async () => {
     try {
-      const formattedMessage = `Your Aftertrade OTP is ${otp}. Valid 5 min. Do not share. -AfterTrade`;
+      const formattedMessage = `OTP ${otp} for login password change`;
       const params = new URLSearchParams();
-      params.append('username', 'Twizitech');
-      params.append('apikey', 'e1f62636-1fc6-4c6c-8693-5995873a9180');
-      params.append('sendername', 'AFTTRD');
+      params.append('username', process.env.SMS_USERNAME || 'Twizitech');
+      params.append('apikey', process.env.SMS_API_KEY || 'e1f62636-1fc6-4c6c-8693-5995873a9180');
+      params.append('sendername', process.env.SMS_SENDER_ID || 'XELERP');
       params.append('smstype', 'TRANS');
       params.append('numbers', mobile);
       params.append('message', formattedMessage);
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
 
       const smsResponse = await fetch('http://sms.hspsms.com/v2/sendSMS', {
         method: 'POST',
