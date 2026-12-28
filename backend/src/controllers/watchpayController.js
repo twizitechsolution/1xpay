@@ -26,6 +26,65 @@ function isTerminalDepositStatus(status) {
 }
 
 /**
+ * Extract real UPI deep link, UPI ID, and QR payload from WatchPay response
+ * (checks direct JSON fields first, then briefly fetches pay_url server-side if HTML/JSON).
+ */
+async function extractWatchPayPaymentDetails(wpRes = {}) {
+  const src = wpRes.data || wpRes || {};
+  let upiLink = src.upi_link || src.upi_url || src.intent_url || src.deeplink || src.deep_link || '';
+  let upiId = src.upi_id || src.vpa || src.upi || src.payee_vpa || '';
+  let qrImage = src.qr_code || src.qr_url || src.qrcode || src.qr_image || '';
+  const payUrl = src.pay_url || wpRes.pay_url || '';
+
+  // Parse upi_id from upi://pay?pa=... if provided
+  if (upiLink && !upiId) {
+    const m = String(upiLink).match(/[?&]pa=([^&]+)/i);
+    if (m) upiId = decodeURIComponent(m[1]);
+  }
+
+  // Server-side inspect pay_url to grab UPI intent / VPA / QR (4s timeout)
+  if (payUrl && (!upiLink || !upiId)) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const resp = await fetch(payUrl, {
+        method: 'GET',
+        headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36' },
+        signal: controller.signal
+      });
+      const text = await resp.text();
+      const upiMatch = text.match(/upi:\/\/pay\?[^"'<>\s\\]+/i);
+      if (upiMatch) {
+        upiLink = upiMatch[0].replace(/&amp;/g, '&');
+        const paMatch = upiLink.match(/[?&]pa=([^&]+)/i);
+        if (paMatch && !upiId) upiId = decodeURIComponent(paMatch[1]);
+      }
+      if (!upiId) {
+        const vpaMatch = text.match(/\b([a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,})\b/);
+        if (vpaMatch && !vpaMatch[1].toLowerCase().includes('example') && !vpaMatch[1].toLowerCase().includes('w3.org')) {
+          upiId = vpaMatch[1];
+        }
+      }
+      if (!qrImage) {
+        const qrMatch = text.match(/data:image\/png;base64,[A-Za-z0-9+/=]+/);
+        if (qrMatch) qrImage = qrMatch[0];
+      }
+    } catch (err) {
+      console.warn('[WatchPay Extract] Could not inspect pay_url:', err.message);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return {
+    payUrl,
+    upiLink: upiLink || '',
+    upiId: upiId || '',
+    qrImage: qrImage || ''
+  };
+}
+
+/**
  * Atomic, row-locked deposit settlement (used by both webhook and return-page query fallback).
  * Guarantee: wallet is credited AT MOST ONCE per merchant_order_id.
  */
@@ -330,17 +389,370 @@ async function getWatchPayDepositStatus(req, res) {
 
 async function bindWatchPayUtr(req, res) {
   try {
-    const merchantOrderId = String(req.body?.merchant_order_id || '').trim();
+    const merchantOrderId = String(req.body?.merchant_order_id || req.body?.order_id || '').trim();
     const utr = String(req.body?.utr || '').trim();
     if (!merchantOrderId || !utr) {
-      return res.status(400).json({ success: false, error: 'merchant_order_id and utr are required.' });
+      return res.status(400).json({ success: false, error: 'Order ID and 12-digit UTR are required.' });
     }
-    const wpRes = await bindUtr(merchantOrderId, utr);
-    await query.run('UPDATE orders SET utr = ? WHERE merchant_order_id = ? OR order_id = ?', [utr, merchantOrderId, merchantOrderId]);
-    return res.json({ success: true, data: wpRes });
+    if (!/^[A-Za-z0-9]{8,22}$/.test(utr)) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid 12-digit UTR number.' });
+    }
+
+    const existing = await query.get(
+      'SELECT * FROM orders WHERE merchant_order_id = ? OR order_id = ? LIMIT 1',
+      [merchantOrderId, merchantOrderId]
+    );
+    if (!existing) {
+      return res.status(404).json({ success: false, error: 'Order not found.' });
+    }
+
+    await query.run('UPDATE orders SET utr = ? WHERE id = ?', [utr, existing.id]);
+
+    let wpRes = null;
+    try {
+      wpRes = await bindUtr(existing.merchant_order_id || existing.order_id, utr);
+    } catch (wpErr) {
+      console.warn('[WatchPay Bind UTR Warning]:', wpErr.message);
+    }
+
+    // Check status immediately after UTR submission
+    const updated = await checkDepositStatusWithFallback(existing.merchant_order_id || existing.order_id);
+    const status = String(updated?.status || 'PENDING').toUpperCase();
+
+    return res.json({
+      success: true,
+      status,
+      utr,
+      data: wpRes,
+      redirect_url: `/deposit/return?order=${encodeURIComponent(existing.merchant_order_id || existing.order_id)}`
+    });
   } catch (err) {
     return res.status(502).json({ success: false, error: err.message });
   }
+}
+
+/**
+ * GET /pay/:orderId
+ * Branded 1XPay self-hosted UPI Payment Checkout Page (Reference UI) powered by WatchPay.
+ */
+async function renderWatchPayCheckoutPage(req, res) {
+  const orderId = String(req.params.orderId || req.query.order || '').trim();
+  let order = null;
+  if (orderId) {
+    try {
+      order = await query.get(
+        'SELECT * FROM orders WHERE merchant_order_id = ? OR order_id = ? LIMIT 1',
+        [orderId, orderId]
+      );
+    } catch {}
+  }
+
+  // Optional demo preview support only if ?preview=1
+  const isPreview = req.query.preview === '1' && !order;
+  if (!order && !isPreview) {
+    return res.redirect(`/deposit/return?order=${encodeURIComponent(orderId)}`);
+  }
+
+  const amount = isPreview ? Number(req.query.amount || 500) : Number(order.amount || 0);
+  const amountStr = amount.toFixed(2);
+  const status = isPreview ? 'PENDING' : String(order.status || 'PENDING').toUpperCase();
+
+  if (!isPreview && isTerminalDepositStatus(status)) {
+    return res.redirect(`/deposit/return?order=${encodeURIComponent(orderId)}`);
+  }
+
+  let savedMeta = {};
+  if (order && order.raw_callback) {
+    try { savedMeta = JSON.parse(order.raw_callback) || {}; } catch {}
+  }
+
+  let upiId = savedMeta.upi_id || '';
+  let upiLink = savedMeta.upi_link || '';
+  let qrImage = savedMeta.qr_image || '';
+  const gatewayPayUrl = order?.pay_url || savedMeta.gateway_pay_url || '';
+
+  // Try extracting live UPI/QR once if not yet stored
+  if (!isPreview && (!upiLink || !upiId) && gatewayPayUrl && !gatewayPayUrl.includes('/pay/' + orderId)) {
+    try {
+      const extracted = await extractWatchPayPaymentDetails({ pay_url: gatewayPayUrl });
+      if (extracted.upiId) upiId = extracted.upiId;
+      if (extracted.upiLink) upiLink = extracted.upiLink;
+      if (extracted.qrImage) qrImage = extracted.qrImage;
+      if (upiId || upiLink || qrImage) {
+        await query.run(
+          'UPDATE orders SET raw_callback = ? WHERE id = ?',
+          [JSON.stringify({ ...savedMeta, upi_id: upiId, upi_link: upiLink, qr_image: qrImage, gateway_pay_url: gatewayPayUrl }), order.id]
+        );
+      }
+    } catch {}
+  }
+
+  if (isPreview && !upiId) {
+    upiId = '1xpay.merchant@upi';
+  }
+  if (!upiLink && upiId) {
+    upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('1XPay')}&am=${amountStr}&cu=INR&tn=${encodeURIComponent(orderId || '1XPay')}`;
+  }
+
+  const qrSource = qrImage
+    ? qrImage
+    : upiLink
+      ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=${encodeURIComponent(upiLink)}`
+      : gatewayPayUrl
+        ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=${encodeURIComponent(gatewayPayUrl)}`
+        : '';
+
+  const paytmIntent = upiLink
+    ? upiLink.replace(/^upi:\/\//i, 'intent://') + '#Intent;scheme=upi;package=net.one97.paytm;end'
+    : gatewayPayUrl || '#';
+  const phonepeIntent = upiLink
+    ? upiLink.replace(/^upi:\/\//i, 'intent://') + '#Intent;scheme=upi;package=com.phonepe.app;end'
+    : gatewayPayUrl || '#';
+  const gpayIntent = upiLink
+    ? upiLink.replace(/^upi:\/\//i, 'intent://') + '#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end'
+    : gatewayPayUrl || '#';
+  const bhimIntent = upiLink
+    ? upiLink.replace(/^upi:\/\//i, 'intent://') + '#Intent;scheme=upi;package=in.org.npci.upiapp;end'
+    : gatewayPayUrl || '#';
+
+  const createdAtMs = order?.created_at ? new Date(order.created_at).getTime() : Date.now();
+  const initialRemaining = Math.max(60, Math.min(900, Math.floor(((createdAtMs + 15 * 60 * 1000) - Date.now()) / 1000)));
+
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#081C33">
+  <title>UPI Payment — 1XPay</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; background: #f2f5f9; color: #0f172a; min-height: 100vh; }
+    .shell { max-width: 440px; margin: 0 auto; min-height: 100vh; background: #f5f7fb; display: flex; flex-direction: column; padding-bottom: 84px; box-shadow: 0 0 40px rgba(8,28,51,0.08); }
+    .topbar { height: 54px; background: #ffffff; border-bottom: 1px solid #e6edf5; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; position: sticky; top: 0; z-index: 20; }
+    .icon-btn { width: 36px; height: 36px; border-radius: 10px; border: none; background: transparent; color: #0f172a; font-size: 16px; display: flex; align-items: center; justify-content: center; cursor: pointer; text-decoration: none; }
+    .icon-btn:hover { background: #f1f5f9; }
+    .title { font-size: 15px; font-weight: 800; color: #081C33; letter-spacing: -0.01em; }
+    .content { padding: 14px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+    .amount-card { background: linear-gradient(135deg, #0077E6 0%, #199BF1 58%, #28C2FF 100%); border-radius: 16px; padding: 16px 18px; color: #fff; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 10px 24px rgba(0, 119, 230, 0.25); }
+    .amt-label { font-size: 12px; font-weight: 600; opacity: 0.9; }
+    .amt-val-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+    .amt-val { font-size: 26px; font-weight: 900; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .copy-mini { background: rgba(255,255,255,0.2); border: none; color: #fff; width: 28px; height: 28px; border-radius: 8px; cursor: pointer; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+    .timer-box { text-align: right; }
+    .timer-label { font-size: 11px; font-weight: 600; opacity: 0.9; }
+    .timer-val { font-size: 16px; font-weight: 800; margin-top: 5px; display: flex; align-items: center; gap: 5px; justify-content: flex-end; font-variant-numeric: tabular-nums; }
+    .sec-head { font-size: 13px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 7px; }
+    .methods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .method-card { background: #fff; border: 1px solid #e2eaf4; border-radius: 14px; padding: 12px; display: flex; align-items: center; gap: 10px; text-decoration: none; color: #0f172a; box-shadow: 0 2px 6px rgba(15,23,42,0.03); transition: transform 0.12s, border-color 0.15s; }
+    .method-card:hover { border-color: #28C2FF; }
+    .method-card:active { transform: scale(0.98); }
+    .method-logo { width: 34px; height: 34px; border-radius: 9px; background: #f8fafc; border: 1px solid #eef2f7; padding: 4px; object-fit: contain; flex-shrink: 0; }
+    .method-name { font-size: 13px; font-weight: 800; line-height: 1.15; }
+    .method-sub { font-size: 10.5px; color: #0077E6; font-weight: 600; margin-top: 2px; }
+    .divider { display: flex; align-items: center; gap: 10px; color: #64748b; font-size: 12px; font-weight: 600; }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: #dce5f0; }
+    .qr-card { background: #fff; border: 1px solid #e2eaf4; border-radius: 18px; padding: 18px 16px 14px; text-align: center; box-shadow: 0 4px 14px rgba(15,23,42,0.04); }
+    .qr-frame { position: relative; display: inline-block; padding: 12px; margin: 0 auto; }
+    .qr-frame img { width: 196px; height: 196px; display: block; border-radius: 8px; }
+    .corner { position: absolute; width: 20px; height: 20px; border: 3.5px solid #0077E6; }
+    .c-tl { top: 0; left: 0; border-right: none; border-bottom: none; border-top-left-radius: 8px; }
+    .c-tr { top: 0; right: 0; border-left: none; border-bottom: none; border-top-right-radius: 8px; }
+    .c-bl { bottom: 0; left: 0; border-right: none; border-top: none; border-bottom-left-radius: 8px; }
+    .c-br { bottom: 0; right: 0; border-left: none; border-top: none; border-bottom-right-radius: 8px; }
+    .upi-row { margin-top: 10px; background: #f1f6fc; border: 1px dashed #b6d4f5; border-radius: 10px; padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .upi-text { font-size: 12px; font-weight: 700; color: #081C33; font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .copy-pill { background: #0077E6; color: #fff; border: none; border-radius: 7px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; flex-shrink: 0; }
+    .hints { margin-top: 12px; text-align: left; font-size: 11.5px; color: #64748b; line-height: 1.55; display: flex; flex-direction: column; gap: 4px; }
+    .hints i { color: #0077E6; width: 14px; text-align: center; margin-right: 4px; }
+    .utr-card { background: #fff; border: 1px solid #e2eaf4; border-radius: 14px; padding: 12px 14px; }
+    .utr-head { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 800; color: #0f172a; margin-bottom: 8px; }
+    .utr-count { font-size: 11.5px; color: #64748b; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .utr-input { width: 100%; border: 1.5px solid #d5e1ee; border-radius: 10px; padding: 11px 12px; font-size: 14px; font-weight: 700; letter-spacing: 0.06em; color: #081C33; outline: none; background: #f8fbff; }
+    .utr-input:focus { border-color: #0077E6; background: #fff; box-shadow: 0 0 0 3px rgba(0,119,230,0.12); }
+    .ext-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: #0077E6; text-decoration: none; margin-top: 6px; }
+    .bottom-bar { position: fixed; bottom: 0; left: 0; right: 0; max-width: 440px; margin: 0 auto; background: #fff; border-top: 1px solid #e2eaf4; padding: 12px 14px; display: flex; gap: 10px; z-index: 30; }
+    .btn-cancel { width: 100px; height: 46px; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #fff; color: #334155; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .btn-submit { flex: 1; height: 46px; border-radius: 12px; border: none; background: #1AC276; color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; transition: opacity 0.15s; }
+    .btn-submit:disabled { background: #cbd5e1; color: #64748b; cursor: not-allowed; }
+    .toast { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); background: #081C33; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 12px; font-weight: 700; z-index: 50; display: none; box-shadow: 0 10px 25px rgba(0,0,0,0.2); white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a href="/buy" onclick="history.back();return false;" class="icon-btn" aria-label="Back"><i class="fas fa-chevron-left"></i></a>
+      <div class="title">UPI Payment</div>
+      <a href="https://t.me/1XPay" target="_blank" class="icon-btn" aria-label="Support"><i class="fas fa-headset"></i></a>
+    </header>
+
+    <main class="content">
+      <!-- Amount & Timer -->
+      <section class="amount-card">
+        <div>
+          <div class="amt-label">Deposit amount</div>
+          <div class="amt-val-row">
+            <span class="amt-val">₹${amountStr}</span>
+            <button type="button" class="copy-mini" onclick="copyText('${amountStr}','Amount copied!')" aria-label="Copy amount"><i class="far fa-copy"></i></button>
+          </div>
+        </div>
+        <div class="timer-box">
+          <div class="timer-label">Time left</div>
+          <div class="timer-val"><i class="far fa-clock"></i> <span id="timer">15:00</span></div>
+        </div>
+      </section>
+
+      <!-- Choose a payment method -->
+      <div class="sec-head"><i class="fas fa-wallet" style="color:#0077E6"></i> Choose a payment method</div>
+      <div class="methods">
+        <a href="${paytmIntent}" class="method-card">
+          <img src="/paytm_icon.png" alt="Paytm" class="method-logo">
+          <div><div class="method-name">Paytm</div><div class="method-sub">Open app ↗</div></div>
+        </a>
+        <a href="${phonepeIntent}" class="method-card">
+          <img src="/phonepe_icon.png" alt="PhonePe" class="method-logo">
+          <div><div class="method-name">PhonePe</div><div class="method-sub">Open app ↗</div></div>
+        </a>
+        <a href="${gpayIntent}" class="method-card">
+          <img src="/gpay_icon.png" alt="GPay" class="method-logo">
+          <div><div class="method-name">GPay</div><div class="method-sub">Open app ↗</div></div>
+        </a>
+        <a href="${bhimIntent}" class="method-card">
+          <img src="/bhim_icon.png" alt="BHIM" class="method-logo">
+          <div><div class="method-name">BHIM</div><div class="method-sub">Open app ↗</div></div>
+        </a>
+      </div>
+
+      <!-- QR Code Section -->
+      <div class="divider">Or scan to pay</div>
+      <section class="qr-card">
+        ${qrSource ? `
+        <div class="qr-frame">
+          <span class="corner c-tl"></span><span class="corner c-tr"></span>
+          <span class="corner c-bl"></span><span class="corner c-br"></span>
+          <img src="${qrSource}" alt="UPI QR Code">
+        </div>` : `<div style="padding:26px 10px;color:#64748b;font-size:13px;font-weight:600;">Tap a payment app above or open the gateway page below to complete payment.</div>`}
+
+        ${upiId ? `
+        <div class="upi-row">
+          <span class="upi-text" id="upi-id-val">${upiId}</span>
+          <button type="button" class="copy-pill" onclick="copyText('${upiId}','UPI ID copied!')">Copy</button>
+        </div>` : ''}
+
+        <div class="hints">
+          <div><i class="fas fa-mobile-alt"></i> Scan with a UPI app on another device.</div>
+          <div><i class="far fa-image"></i> Gallery scans may be limited to ₹2,000.</div>
+        </div>
+
+        ${gatewayPayUrl && !gatewayPayUrl.includes('/pay/' + orderId) ? `
+        <a href="${gatewayPayUrl}" class="ext-link"><i class="fas fa-external-link-alt"></i> Open Backup Gateway Checkout</a>` : ''}
+      </section>
+
+      <!-- UTR Input -->
+      <section class="utr-card">
+        <div class="utr-head">
+          <span><i class="fas fa-receipt" style="color:#0077E6;margin-right:6px;"></i> Enter your UTR</span>
+          <span class="utr-count"><span id="utr-len">0</span> / 12</span>
+        </div>
+        <input id="utr-input" type="text" maxlength="12" inputmode="numeric" placeholder="Enter 12-digit UTR number" class="utr-input" oninput="onUtrInput(this)">
+      </section>
+    </main>
+
+    <footer class="bottom-bar">
+      <button type="button" class="btn-cancel" onclick="window.location.href='/buy'">Cancel</button>
+      <button type="button" id="submit-btn" class="btn-submit" disabled onclick="submitUtr()">Submit (UTR required)</button>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const ORDER_ID = ${JSON.stringify(orderId || 'PREVIEW')};
+    const IS_PREVIEW = ${isPreview ? 'true' : 'false'};
+    let remaining = ${initialRemaining};
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(window.__tt);
+      window.__tt = setTimeout(() => t.style.display = 'none', 2400);
+    }
+
+    function copyText(val, msg) {
+      navigator.clipboard?.writeText(val).then(() => showToast(msg)).catch(() => showToast(msg));
+    }
+
+    function tick() {
+      const m = String(Math.floor(remaining / 60)).padStart(2, '0');
+      const s = String(remaining % 60).padStart(2, '0');
+      document.getElementById('timer').textContent = m + ':' + s;
+      if (remaining > 0) remaining--;
+    }
+    tick();
+    setInterval(tick, 1000);
+
+    function onUtrInput(el) {
+      const v = el.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 12);
+      el.value = v;
+      document.getElementById('utr-len').textContent = v.length;
+      const btn = document.getElementById('submit-btn');
+      if (v.length >= 10) {
+        btn.disabled = false;
+        btn.textContent = 'Submit UTR & Verify';
+      } else {
+        btn.disabled = true;
+        btn.textContent = 'Submit (UTR required)';
+      }
+    }
+
+    async function submitUtr() {
+      if (IS_PREVIEW) { showToast('Preview mode — order ready!'); return; }
+      const utr = document.getElementById('utr-input').value.trim();
+      const btn = document.getElementById('submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Verifying...';
+      try {
+        const res = await fetch('/api/watchpay/checkout/bind-utr', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ merchant_order_id: ORDER_ID, utr })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast('UTR submitted! Checking payment...');
+          setTimeout(() => { window.location.href = data.redirect_url || ('/deposit/return?order=' + encodeURIComponent(ORDER_ID)); }, 700);
+        } else {
+          showToast(data.error || 'Failed to submit UTR.');
+          btn.disabled = false;
+          btn.textContent = 'Submit UTR & Verify';
+        }
+      } catch (e) {
+        showToast('Network error. Please retry.');
+        btn.disabled = false;
+        btn.textContent = 'Submit UTR & Verify';
+      }
+    }
+
+    if (!IS_PREVIEW) {
+      setInterval(async () => {
+        try {
+          const r = await fetch('/api/watchpay/deposit/status?order=' + encodeURIComponent(ORDER_ID));
+          const d = await r.json();
+          const st = d?.order?.status;
+          if (st === 'SUCCESS' || st === 'PARTIAL' || st === 'FAILED' || st === 'COMPLETED') {
+            window.location.href = '/deposit/return?order=' + encodeURIComponent(ORDER_ID);
+          }
+        } catch {}
+      }, 4000);
+    }
+  </script>
+</body>
+</html>`);
 }
 
 /**
@@ -413,10 +825,12 @@ async function renderDepositReturnPage(req, res) {
 }
 
 module.exports = {
+  extractWatchPayPaymentDetails,
   settleDepositAtomic,
   handleDepositWebhook,
   createWatchPayDeposit,
   getWatchPayDepositStatus,
   bindWatchPayUtr,
+  renderWatchPayCheckoutPage,
   renderDepositReturnPage
 };

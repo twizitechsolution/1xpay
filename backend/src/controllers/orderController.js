@@ -1,7 +1,7 @@
 const { query, dbData, idTrackers, saveDb, saveDbAsync, loadDb, getBonusForAmount, getSettingsMap } = require('../db');
 const { getRandomSellerName, getBankNameFromUpi, sanitizeSellerName, sanitizeBankName, getAdminFallbackReceiver } = require('../utils/merchantHelper');
 const { getWatchPayConfig, createDeposit: watchpayCreateDeposit, queryDeposit: watchpayQueryDeposit } = require('../services/watchpayService');
-const { settleDepositAtomic } = require('./watchpayController');
+const { settleDepositAtomic, extractWatchPayPaymentDetails } = require('./watchpayController');
 
 // Helper to generate custom order IDs: gn/gu + YYYYMMDDHHMMSS + 6-digit uppercase hex
 function generateOrderId(prefix) {
@@ -245,9 +245,17 @@ exports.getPaymentQuote = async (req, res) => {
               );
               return res.status(502).json({ error: wpRes.message || wpRes.error || 'WatchPay did not return a payment URL.' });
             }
+            const extracted = await extractWatchPayPaymentDetails(wpRes);
+            const checkoutUrl = `${publicBase}/pay/${encodeURIComponent(depOrderId)}`;
+            const metaJson = JSON.stringify({
+              upi_id: extracted.upiId || '',
+              upi_link: extracted.upiLink || '',
+              qr_image: extracted.qrImage || '',
+              gateway_pay_url: payUrl
+            });
             await query.run(
-              'UPDATE orders SET platform_order_id = ?, pay_url = ? WHERE merchant_order_id = ?',
-              [platformOrderId, payUrl, depOrderId]
+              'UPDATE orders SET platform_order_id = ?, pay_url = ?, raw_callback = ? WHERE merchant_order_id = ?',
+              [platformOrderId, payUrl, metaJson, depOrderId]
             );
             const autoOrder = {
               order_id: depOrderId,
@@ -261,20 +269,24 @@ exports.getPaymentQuote = async (req, res) => {
               status: 'PENDING',
               gateway: 'watchpay',
               payment_mode: 'gateway',
-              pay_url: payUrl,
+              pay_url: checkoutUrl,
+              gateway_pay_url: payUrl,
               receiver_details: {
-                receiver_name: '1XPay WatchPay Gateway',
-                bank_name: 'WatchPay Auto',
+                receiver_name: '1XPay',
+                bank_name: 'UPI Auto Gateway',
                 account_number: '',
                 ifsc_code: '',
-                upi_id: ''
+                upi_id: extracted.upiId || '',
+                upi_link: extracted.upiLink || '',
+                qr_image: extracted.qrImage || ''
               }
             };
             return res.json({
               success: true,
               payment_mode: 'gateway',
               gateway: 'watchpay',
-              pay_url: payUrl,
+              pay_url: checkoutUrl,
+              gateway_pay_url: payUrl,
               order: autoOrder,
               quote: autoOrder
             });

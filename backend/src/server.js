@@ -1982,11 +1982,13 @@ app.get('/api/payment/payout-callback', handlePayoutCallback);
 
 // ─── WATCHPAY MERCHANT PAYMENT GATEWAY ROUTES (PAY-IN ONLY) ─────────────────
 app.post('/api/webhooks/watchpay/deposit', watchpayController.handleDepositWebhook);
+app.get('/pay/:orderId', watchpayController.renderWatchPayCheckoutPage);
 app.get('/deposit/return', watchpayController.renderDepositReturnPage);
 
 app.post('/api/watchpay/deposit/create', authMiddleware, watchpayController.createWatchPayDeposit);
 app.get('/api/watchpay/deposit/status', watchpayController.getWatchPayDepositStatus);
 app.post('/api/watchpay/deposit/bind-utr', authMiddleware, watchpayController.bindWatchPayUtr);
+app.post('/api/watchpay/checkout/bind-utr', watchpayController.bindWatchPayUtr);
 
 // Winpey User Return Endpoint (after payment completes)
 app.get('/api/payment/return', async (req, res) => {
