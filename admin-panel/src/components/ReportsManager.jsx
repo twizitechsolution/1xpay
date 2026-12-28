@@ -103,7 +103,7 @@ const ReportsManager = ({ token, theme }) => {
   else if (depositSubFilter === 'recurring') displayedDeposits = recurringDepositsList;
 
   const cardStyle = theme === 'dark'
-    ? 'bg-[#131427] border-[#1b1c34]/80 text-white'
+    ? 'bg-[#081C33] border-[#1B3B5E]/80 text-white'
     : 'bg-white border-slate-200 text-slate-800';
 
   const subtitleColor = theme === 'dark' ? 'text-slate-400' : 'text-slate-500';
@@ -134,7 +134,7 @@ const ReportsManager = ({ token, theme }) => {
           {/* Filter Bar Controls */}
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Range Toggle: DAILY / WEEKLY / MONTHLY */}
-            <div className={`p-1 rounded-2xl border flex items-center gap-1 ${theme === 'dark' ? 'bg-[#0d0d1a] border-[#1b1c34]' : 'bg-slate-100 border-slate-200'}`}>
+            <div className={`p-1 rounded-2xl border flex items-center gap-1 ${theme === 'dark' ? 'bg-[#051324] border-[#1B3B5E]' : 'bg-slate-100 border-slate-200'}`}>
               {[
                 { id: 'daily', label: 'Daily', icon: 'fas fa-calendar-day' },
                 { id: 'weekly', label: 'Weekly', icon: 'fas fa-calendar-week' },
@@ -161,7 +161,7 @@ const ReportsManager = ({ token, theme }) => {
               value={selectedDate}
               onChange={handleDateChange}
               className={`border rounded-2xl px-3.5 py-2 text-xs font-mono font-bold focus:outline-none focus:border-violet-500 ${
-                theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
               }`}
             />
 
@@ -181,7 +181,7 @@ const ReportsManager = ({ token, theme }) => {
                     preset === p.id
                       ? 'bg-violet-600 border-violet-500 text-white shadow-md shadow-violet-600/25'
                       : theme === 'dark'
-                      ? 'bg-[#181931] border-[#1b1c34] text-slate-400 hover:text-white hover:border-slate-700'
+                      ? 'bg-[#0B223B] border-[#1B3B5E] text-slate-400 hover:text-white hover:border-slate-700'
                       : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -295,7 +295,7 @@ const ReportsManager = ({ token, theme }) => {
       <div className={`border rounded-[1.8rem] overflow-hidden shadow-md ${cardStyle}`}>
         {/* Activity Log Header */}
         <div className={`p-6 border-b flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-          theme === 'dark' ? 'border-[#1b1c34]/50' : 'border-slate-100'
+          theme === 'dark' ? 'border-[#1B3B5E]/50' : 'border-slate-100'
         }`}>
           <div>
             <h3 className="text-sm font-black uppercase tracking-wider">
@@ -314,7 +314,7 @@ const ReportsManager = ({ token, theme }) => {
                 activeLogTab === 'deposits'
                   ? 'bg-emerald-600 border-emerald-500 text-white shadow-md shadow-emerald-600/30'
                   : theme === 'dark'
-                  ? 'bg-[#181931] border-[#1b1c34] text-slate-400 hover:text-white'
+                  ? 'bg-[#0B223B] border-[#1B3B5E] text-slate-400 hover:text-white'
                   : 'bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -328,7 +328,7 @@ const ReportsManager = ({ token, theme }) => {
                 activeLogTab === 'withdrawals'
                   ? 'bg-rose-600 border-rose-500 text-white shadow-md shadow-rose-600/30'
                   : theme === 'dark'
-                  ? 'bg-[#181931] border-[#1b1c34] text-slate-400 hover:text-white'
+                  ? 'bg-[#0B223B] border-[#1B3B5E] text-slate-400 hover:text-white'
                   : 'bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -342,7 +342,7 @@ const ReportsManager = ({ token, theme }) => {
                 activeLogTab === 'users'
                   ? 'bg-blue-600 border-blue-500 text-white shadow-md shadow-blue-600/30'
                   : theme === 'dark'
-                  ? 'bg-[#181931] border-[#1b1c34] text-slate-400 hover:text-white'
+                  ? 'bg-[#0B223B] border-[#1B3B5E] text-slate-400 hover:text-white'
                   : 'bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -355,7 +355,7 @@ const ReportsManager = ({ token, theme }) => {
         {/* Sub-Filters for Deposits */}
         {activeLogTab === 'deposits' && (
           <div className={`px-6 py-3 border-b flex items-center gap-3 text-xs ${
-            theme === 'dark' ? 'bg-[#0f1021] border-[#1b1c34]/40' : 'bg-slate-50 border-slate-100'
+            theme === 'dark' ? 'bg-[#0f1021] border-[#1B3B5E]/40' : 'bg-slate-50 border-slate-100'
           }`}>
             <span className={`text-[10px] font-black uppercase tracking-wider ${subtitleColor}`}>Customer Type:</span>
             
@@ -410,7 +410,7 @@ const ReportsManager = ({ token, theme }) => {
                 <table className="w-full text-left border-collapse text-xs select-none">
                   <thead>
                     <tr className={`border-b font-black uppercase tracking-wider text-[10px] ${
-                      theme === 'dark' ? 'border-[#1b1c34] text-slate-400 bg-[#16172e]' : 'border-slate-200 text-slate-500 bg-slate-50'
+                      theme === 'dark' ? 'border-[#1B3B5E] text-slate-400 bg-[#0A213A]' : 'border-slate-200 text-slate-500 bg-slate-50'
                     }`}>
                       <th className="px-6 py-3.5">Order ID</th>
                       <th className="px-6 py-3.5">User UID / Mobile</th>
@@ -421,7 +421,7 @@ const ReportsManager = ({ token, theme }) => {
                       <th className="px-6 py-3.5 text-right">Time</th>
                     </tr>
                   </thead>
-                  <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1b1c34]/50' : 'divide-slate-100'}`}>
+                  <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1B3B5E]/50' : 'divide-slate-100'}`}>
                     {displayedDeposits.length === 0 ? (
                       <tr>
                         <td colSpan="7" className="text-center py-12 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
@@ -430,7 +430,7 @@ const ReportsManager = ({ token, theme }) => {
                       </tr>
                     ) : (
                       displayedDeposits.map(d => (
-                        <tr key={d.id || d.order_id} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#181931]/30' : 'hover:bg-slate-50'}`}>
+                        <tr key={d.id || d.order_id} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#0B223B]/30' : 'hover:bg-slate-50'}`}>
                           <td className="px-6 py-4 font-mono font-bold text-indigo-400">
                             {d.order_id}
                           </td>
@@ -480,7 +480,7 @@ const ReportsManager = ({ token, theme }) => {
                 <table className="w-full text-left border-collapse text-xs select-none">
                   <thead>
                     <tr className={`border-b font-black uppercase tracking-wider text-[10px] ${
-                      theme === 'dark' ? 'border-[#1b1c34] text-slate-400 bg-[#16172e]' : 'border-slate-200 text-slate-500 bg-slate-50'
+                      theme === 'dark' ? 'border-[#1B3B5E] text-slate-400 bg-[#0A213A]' : 'border-slate-200 text-slate-500 bg-slate-50'
                     }`}>
                       <th className="px-6 py-3.5">User UID / Mobile</th>
                       <th className="px-6 py-3.5">Amount</th>
@@ -489,7 +489,7 @@ const ReportsManager = ({ token, theme }) => {
                       <th className="px-6 py-3.5 text-right">Time</th>
                     </tr>
                   </thead>
-                  <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1b1c34]/50' : 'divide-slate-100'}`}>
+                  <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1B3B5E]/50' : 'divide-slate-100'}`}>
                     {(activity.withdrawals || []).length === 0 ? (
                       <tr>
                         <td colSpan="5" className="text-center py-12 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
@@ -498,7 +498,7 @@ const ReportsManager = ({ token, theme }) => {
                       </tr>
                     ) : (
                       activity.withdrawals.map(w => (
-                        <tr key={w.id} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#181931]/30' : 'hover:bg-slate-50'}`}>
+                        <tr key={w.id} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#0B223B]/30' : 'hover:bg-slate-50'}`}>
                           <td className="px-6 py-4">
                             <span className="font-bold text-white block">{w.user_uid}</span>
                             <span className="text-[10px] text-slate-400 block">{w.user_mobile}</span>
@@ -529,7 +529,7 @@ const ReportsManager = ({ token, theme }) => {
                 <table className="w-full text-left border-collapse text-xs select-none">
                   <thead>
                     <tr className={`border-b font-black uppercase tracking-wider text-[10px] ${
-                      theme === 'dark' ? 'border-[#1b1c34] text-slate-400 bg-[#16172e]' : 'border-slate-200 text-slate-500 bg-slate-50'
+                      theme === 'dark' ? 'border-[#1B3B5E] text-slate-400 bg-[#0A213A]' : 'border-slate-200 text-slate-500 bg-slate-50'
                     }`}>
                       <th className="px-6 py-3.5">User UID</th>
                       <th className="px-6 py-3.5">Mobile Number</th>
@@ -539,7 +539,7 @@ const ReportsManager = ({ token, theme }) => {
                       <th className="px-6 py-3.5 text-right">Joined Time</th>
                     </tr>
                   </thead>
-                  <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1b1c34]/50' : 'divide-slate-100'}`}>
+                  <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1B3B5E]/50' : 'divide-slate-100'}`}>
                     {(activity.newUsers || []).length === 0 ? (
                       <tr>
                         <td colSpan="6" className="text-center py-12 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
@@ -548,7 +548,7 @@ const ReportsManager = ({ token, theme }) => {
                       </tr>
                     ) : (
                       activity.newUsers.map(u => (
-                        <tr key={u.id} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#181931]/30' : 'hover:bg-slate-50'}`}>
+                        <tr key={u.id} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#0B223B]/30' : 'hover:bg-slate-50'}`}>
                           <td className="px-6 py-4 font-mono font-bold text-indigo-400">
                             {u.uid}
                           </td>

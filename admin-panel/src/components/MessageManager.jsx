@@ -94,11 +94,11 @@ const MessageManager = ({ token, theme }) => {
 
   // Styling bindings
   const isDark = theme === 'dark';
-  const cardBg = isDark ? 'bg-[#131427] border-[#1b1c34]/50' : 'bg-white border-slate-200';
+  const cardBg = isDark ? 'bg-[#081C33] border-[#1B3B5E]/50' : 'bg-white border-slate-200';
   const textPrimary = isDark ? 'text-white' : 'text-slate-800';
   const textSecondary = isDark ? 'text-slate-400' : 'text-slate-500';
-  const borderStyle = isDark ? 'border-[#1b1c34]/50' : 'border-slate-100';
-  const inputBg = isDark ? 'bg-[#181931] border-[#1b1c34] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400';
+  const borderStyle = isDark ? 'border-[#1B3B5E]/50' : 'border-slate-100';
+  const inputBg = isDark ? 'bg-[#0B223B] border-[#1B3B5E] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400';
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -115,7 +115,7 @@ const MessageManager = ({ token, theme }) => {
           <button
             onClick={fetchMessages}
             className={`text-[10px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-xl border flex items-center gap-1.5 transition-all active:scale-95 ${
-              isDark ? 'bg-[#181931] border-[#1b1c34] text-slate-300 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
+              isDark ? 'bg-[#0B223B] border-[#1B3B5E] text-slate-300 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
             }`}
           >
             <i className="fas fa-sync-alt" /> Refresh
@@ -136,7 +136,7 @@ const MessageManager = ({ token, theme }) => {
               <div
                 key={item.id}
                 className={`border rounded-2xl p-5 flex items-start gap-4 shadow-sm relative transition-all ${
-                  isDark ? 'bg-[#181931]/40 border-[#1b1c34]/50' : 'bg-slate-50/50 border-slate-100'
+                  isDark ? 'bg-[#0B223B]/40 border-[#1B3B5E]/50' : 'bg-slate-50/50 border-slate-100'
                 }`}
               >
                 {/* Speaker Icon Bubble */}

@@ -89,7 +89,7 @@ const DisputeManager = ({ token, theme }) => {
         </div>
       ) : disputes.length === 0 ? (
         <div className={`border-2 border-dashed rounded-3xl py-20 text-center select-none ${
-          theme === 'dark' ? 'border-[#1b1c34] text-slate-500' : 'border-slate-200 text-slate-400'
+          theme === 'dark' ? 'border-[#1B3B5E] text-slate-500' : 'border-slate-200 text-slate-400'
         }`}>
           <i className="fas fa-check-circle text-4xl text-green-500 mb-3 block" />
           <span className="text-xs font-black uppercase tracking-wider">No Active Disputes Filed</span>
@@ -102,7 +102,7 @@ const DisputeManager = ({ token, theme }) => {
               key={dispute.id}
               className={`rounded-3xl border p-5 transition-all shadow-sm flex flex-col space-y-4 ${
                 theme === 'dark' 
-                  ? 'bg-[#131427] border-[#1b1c34] text-slate-300' 
+                  ? 'bg-[#081C33] border-[#1B3B5E] text-slate-300' 
                   : 'bg-white border-slate-100 text-slate-700'
               }`}
             >
@@ -138,12 +138,12 @@ const DisputeManager = ({ token, theme }) => {
 
               {/* Members Involved */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs select-none">
-                <div className={`p-3 rounded-2xl ${theme === 'dark' ? 'bg-[#181931]/60' : 'bg-slate-50/50'}`}>
+                <div className={`p-3 rounded-2xl ${theme === 'dark' ? 'bg-[#0B223B]/60' : 'bg-slate-50/50'}`}>
                   <span className="text-[9px] text-slate-400 font-black uppercase tracking-wider block mb-1">Depositor (Buyer)</span>
                   <span className="font-extrabold">{dispute.depositor_name}</span>
                   <span className="text-[10px] text-slate-400 ml-1.5 font-bold">(UID: {dispute.depositor_uid})</span>
                 </div>
-                <div className={`p-3 rounded-2xl ${theme === 'dark' ? 'bg-[#181931]/60' : 'bg-slate-50/50'}`}>
+                <div className={`p-3 rounded-2xl ${theme === 'dark' ? 'bg-[#0B223B]/60' : 'bg-slate-50/50'}`}>
                   <span className="text-[9px] text-slate-400 font-black uppercase tracking-wider block mb-1">Raiser (Receiver)</span>
                   <span className="font-extrabold">{dispute.receiver_name}</span>
                   <span className="text-[10px] text-slate-400 ml-1.5 font-bold">(UID: {dispute.receiver_uid})</span>

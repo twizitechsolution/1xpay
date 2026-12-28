@@ -189,31 +189,31 @@ const ProductManager = ({ token, theme }) => {
 
   // Styled classes based on active theme
   const cardStyle = theme === 'dark'
-    ? 'bg-[#131427] border-[#1b1c34]/50'
+    ? 'bg-[#081C33] border-[#1B3B5E]/50'
     : 'bg-white border-slate-200';
 
   const innerCardStyle = theme === 'dark'
-    ? 'bg-[#181931]/60 border-[#1b1c34]/40 hover:border-slate-700'
+    ? 'bg-[#0B223B]/60 border-[#1B3B5E]/40 hover:border-slate-700'
     : 'bg-slate-50 border-slate-200 hover:border-slate-350';
 
   const tableHeadStyle = theme === 'dark'
-    ? 'bg-[#181931] border-[#1b1c34]/60 text-slate-400'
+    ? 'bg-[#0B223B] border-[#1B3B5E]/60 text-slate-400'
     : 'bg-slate-50 border-slate-200 text-slate-600';
 
   const inputStyle = theme === 'dark'
-    ? 'bg-[#0d0d1a] border-[#1b1c34] text-white placeholder-slate-600 focus:border-violet-500 font-semibold'
+    ? 'bg-[#051324] border-[#1B3B5E] text-white placeholder-slate-600 focus:border-violet-500 font-semibold'
     : 'bg-slate-50 border-slate-200 text-slate-855 placeholder-slate-400 focus:border-violet-400 font-semibold';
 
   const titleColor = theme === 'dark' ? 'text-white' : 'text-slate-800';
   const subtitleColor = theme === 'dark' ? 'text-slate-400' : 'text-slate-500';
 
-  const selectBg = theme === 'dark' ? 'bg-[#0d0d1a] text-white border-[#1b1c34]' : 'bg-slate-50 text-slate-800 border-slate-200';
+  const selectBg = theme === 'dark' ? 'bg-[#051324] text-white border-[#1B3B5E]' : 'bg-slate-50 text-slate-800 border-slate-200';
 
   return (
     <div className="space-y-6 select-none">
       {/* Toast Alert */}
       {message && (
-        <div className="fixed top-6 right-6 z-50 bg-[#131427] border border-[#1b1c34] text-white rounded-2xl p-4 shadow-2xl flex items-center gap-3 animate-slide-in">
+        <div className="fixed top-6 right-6 z-50 bg-[#081C33] border border-[#1B3B5E] text-white rounded-2xl p-4 shadow-2xl flex items-center gap-3 animate-slide-in">
           <div className="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
             <i className="fas fa-check-circle text-xs" />
           </div>
@@ -229,7 +229,7 @@ const ProductManager = ({ token, theme }) => {
       )}
 
       {/* Sub Tabs Toggle */}
-      <div className={`flex border-b gap-6 select-none ${theme === 'dark' ? 'border-[#1b1c34]/50' : 'border-slate-200'}`}>
+      <div className={`flex border-b gap-6 select-none ${theme === 'dark' ? 'border-[#1B3B5E]/50' : 'border-slate-200'}`}>
         <button
           onClick={() => setSubTab('products')}
           className={`pb-2.5 font-bold text-xs uppercase tracking-wider transition-all relative ${
@@ -281,7 +281,7 @@ const ProductManager = ({ token, theme }) => {
                           {p.color.toUpperCase()}
                         </span>
                         <span className={`text-[9px] font-mono px-2 py-0.5 rounded font-black border ${
-                          theme === 'dark' ? 'bg-[#0d0d1a] text-slate-300 border-[#1b1c34]' : 'bg-white text-slate-600 border-slate-200'
+                          theme === 'dark' ? 'bg-[#051324] text-slate-300 border-[#1B3B5E]' : 'bg-white text-slate-600 border-slate-200'
                         }`}>
                           {p.type}
                         </span>
@@ -307,7 +307,7 @@ const ProductManager = ({ token, theme }) => {
                         </div>
                       </div>
 
-                      <div className={`flex justify-between items-center gap-4 mt-6 pt-4 border-t ${theme === 'dark' ? 'border-[#1b1c34]/40' : 'border-slate-200/60'}`}>
+                      <div className={`flex justify-between items-center gap-4 mt-6 pt-4 border-t ${theme === 'dark' ? 'border-[#1B3B5E]/40' : 'border-slate-200/60'}`}>
                         <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
                           Commission: {p.percent || 'N/A'}
                         </span>
@@ -315,7 +315,7 @@ const ProductManager = ({ token, theme }) => {
                           <button
                             onClick={() => handleEditClick(p)}
                             className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border active:scale-95 ${
-                              theme === 'dark' ? 'bg-[#0d0d1a] border-[#1b1c34] text-slate-300 hover:text-white' : 'bg-white border-slate-250 text-slate-600 hover:text-slate-900'
+                              theme === 'dark' ? 'bg-[#051324] border-[#1B3B5E] text-slate-300 hover:text-white' : 'bg-white border-slate-250 text-slate-600 hover:text-slate-900'
                             }`}
                           >
                             <i className="fas fa-edit" />
@@ -387,7 +387,7 @@ const ProductManager = ({ token, theme }) => {
                     disabled
                     value={quota}
                     className={`w-full border rounded-xl px-4 py-2.5 text-xs font-black select-none cursor-not-allowed ${
-                      theme === 'dark' ? 'bg-[#0d0d1a] border-[#1b1c34] text-slate-500' : 'bg-slate-100 border-slate-200 text-slate-400'
+                      theme === 'dark' ? 'bg-[#051324] border-[#1B3B5E] text-slate-500' : 'bg-slate-100 border-slate-200 text-slate-400'
                     }`}
                   />
                 </div>
@@ -441,7 +441,7 @@ const ProductManager = ({ token, theme }) => {
                     type="button"
                     onClick={resetProductForm}
                     className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border active:scale-95 ${
-                      theme === 'dark' ? 'bg-[#0d0d1a] border-[#1b1c34] text-slate-400' : 'bg-slate-100 border-slate-205 text-slate-500'
+                      theme === 'dark' ? 'bg-[#051324] border-[#1B3B5E] text-slate-400' : 'bg-slate-100 border-slate-205 text-slate-500'
                     }`}
                   >
                     Cancel
@@ -458,7 +458,7 @@ const ProductManager = ({ token, theme }) => {
           
           {/* Ranges List Table */}
           <div className={`border rounded-[1.8rem] overflow-hidden shadow-md lg:col-span-2 ${cardStyle}`}>
-            <div className={`p-6 border-b ${theme === 'dark' ? 'border-[#1b1c34]/50' : 'border-slate-100'}`}>
+            <div className={`p-6 border-b ${theme === 'dark' ? 'border-[#1B3B5E]/50' : 'border-slate-100'}`}>
               <h3 className={`text-sm font-bold uppercase tracking-wide ${titleColor}`}>Price Filter Buttons Directory</h3>
               <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">Filters that map categories in client Buy Tab</p>
             </div>
@@ -473,7 +473,7 @@ const ProductManager = ({ token, theme }) => {
                     <th className="px-6 py-4 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1b1c34]/40 select-text">
+                <tbody className="divide-y divide-[#1B3B5E]/40 select-text">
                   {priceRanges.length === 0 ? (
                     <tr>
                       <td colSpan="4" className="text-center py-12 text-slate-500 font-bold uppercase tracking-wider">
@@ -482,7 +482,7 @@ const ProductManager = ({ token, theme }) => {
                     </tr>
                   ) : (
                     priceRanges.map((range) => (
-                      <tr key={range.id} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#181931]/30' : 'hover:bg-slate-50'}`}>
+                      <tr key={range.id} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#0B223B]/30' : 'hover:bg-slate-50'}`}>
                         <td className="px-6 py-4 font-bold text-slate-200">
                           <span className="bg-violet-600/10 text-violet-400 border border-violet-500/20 px-3.5 py-1 rounded-full font-black uppercase tracking-wide">
                             {range.label}

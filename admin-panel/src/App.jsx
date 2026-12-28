@@ -48,7 +48,7 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#0d0d1a] text-white flex flex-col items-center justify-center p-6 text-center select-none font-sans">
+        <div className="min-h-screen bg-[#051324] text-white flex flex-col items-center justify-center p-6 text-center select-none font-sans">
           <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-500 text-2xl mb-4">
             <i className="fas fa-exclamation-triangle" />
           </div>
@@ -68,7 +68,7 @@ class ErrorBoundary extends React.Component {
                 localStorage.removeItem('adminToken');
                 window.location.href = '/login';
               }}
-              className="px-5 py-2.5 rounded-xl bg-[#181931] border border-[#1b1c34] text-slate-300 hover:text-white font-bold text-xs uppercase tracking-wider active:scale-95 transition-all"
+              className="px-5 py-2.5 rounded-xl bg-[#0B223B] border border-[#1B3B5E] text-slate-300 hover:text-white font-bold text-xs uppercase tracking-wider active:scale-95 transition-all"
             >
               Logout to Login
             </button>
@@ -308,12 +308,12 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
 
         {/* Footer Theme toggle & Logout */}
         <div className={`p-4 border-t space-y-4 theme-transition ${
-          theme === 'dark' ? 'border-[#1b1c34]/50' : 'border-slate-100'
+          theme === 'dark' ? 'border-[#1B3B5E]/50' : 'border-slate-100'
         }`}>
           <div className="flex items-center justify-between gap-4">
             {/* Live Theme Toggle widget */}
             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border theme-transition ${
-              theme === 'dark' ? 'bg-[#181931] border-[#1b1c34]/60' : 'bg-slate-55 border-slate-200'
+              theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E]/60' : 'bg-slate-55 border-slate-200'
             }`}>
               <i className={`fas fa-moon text-xs ${theme === 'dark' ? 'text-amber-400' : 'text-slate-400'}`} />
               <button
@@ -347,14 +347,14 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
         
         {/* Top Header */}
         <header className={`h-16 border-b flex items-center justify-between px-4 md:px-8 select-none theme-transition ${
-          theme === 'dark' ? 'bg-[#131427]/80 border-[#1b1c34]/50' : 'bg-white border-slate-200'
+          theme === 'dark' ? 'bg-[#081C33]/80 border-[#1B3B5E]/50' : 'bg-white border-slate-200'
         }`}>
           <div className="flex items-center gap-3">
             {/* Mobile Hamburger Menu Toggle */}
             <button
               onClick={() => setIsSidebarOpen(true)}
               className={`md:hidden w-9 h-9 rounded-xl border flex items-center justify-center text-xs transition-all active:scale-95 cursor-pointer mr-1 ${
-                theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-slate-300 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-800'
+                theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-slate-300 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-800'
               }`}
             >
               <i className="fas fa-bars" />
@@ -379,16 +379,16 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
                     setShowProfileDropdown(false);
                   }}
                   className={`w-9 h-9 rounded-xl border flex items-center justify-center text-xs select-none cursor-pointer relative ${
-                    theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
+                    theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
                   }`}
                 >
                   <i className="fas fa-bell" />
-                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#ef4444] animate-pulse border border-[#131427]" />
+                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#ef4444] animate-pulse border border-[#081C33]" />
                 </span>
                 
                 {showNotificationsDropdown && (
                   <div className={`absolute right-0 mt-2 w-72 rounded-2xl p-4 shadow-xl z-50 border text-xs ${
-                    theme === 'dark' ? 'bg-[#131427] border-[#1b1c34] text-slate-100' : 'bg-white border-slate-200 text-slate-800'
+                    theme === 'dark' ? 'bg-[#081C33] border-[#1B3B5E] text-slate-100' : 'bg-white border-slate-200 text-slate-800'
                   }`}>
                     <h4 className="font-bold border-b pb-2 mb-2 uppercase tracking-wider select-none">Notifications</h4>
                     <div className="space-y-2.5">
@@ -420,7 +420,7 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
                   setShowNotificationsDropdown(false);
                 }}
                 className={`h-9 flex items-center gap-2.5 pl-3 border-l cursor-pointer select-none ${
-                  theme === 'dark' ? 'border-[#1b1c34]' : 'border-slate-200'
+                  theme === 'dark' ? 'border-[#1B3B5E]' : 'border-slate-200'
                 }`}
               >
                 <img 
@@ -438,7 +438,7 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
               
               {showProfileDropdown && (
                 <div className={`absolute right-0 mt-2 w-48 rounded-2xl p-2.5 shadow-xl z-50 border text-xs ${
-                  theme === 'dark' ? 'bg-[#131427] border-[#1b1c34] text-slate-100' : 'bg-white border-slate-200 text-slate-800'
+                  theme === 'dark' ? 'bg-[#081C33] border-[#1B3B5E] text-slate-100' : 'bg-white border-slate-200 text-slate-800'
                 }`}>
                   <div className="px-3.5 py-2 border-b select-none">
                     {isEditingName ? (
@@ -448,7 +448,7 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
                           value={tempName}
                           onChange={(e) => setTempName(e.target.value)}
                           className={`w-full px-2 py-1 rounded border text-[11px] font-bold focus:outline-none focus:border-violet-500 ${
-                            theme === 'dark' ? 'bg-[#0d0d1a] border-[#1b1c34] text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                            theme === 'dark' ? 'bg-[#051324] border-[#1B3B5E] text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
                           }`}
                           autoFocus
                           onKeyDown={(e) => {
@@ -551,7 +551,7 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
         {showChangePassModal && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 select-none">
             <div className={`w-full max-w-sm rounded-3xl p-6 shadow-2xl border transition-all duration-300 ${
-              theme === 'dark' ? 'bg-[#131427] border-[#1b1c34] text-white' : 'bg-white border-slate-200 text-slate-800'
+              theme === 'dark' ? 'bg-[#081C33] border-[#1B3B5E] text-white' : 'bg-white border-slate-200 text-slate-800'
             }`}>
               <div className="flex justify-between items-center mb-4 border-b border-slate-700/20 pb-3">
                 <div className="flex items-center gap-2.5">
@@ -595,7 +595,7 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
                     value={currentPassInput}
                     onChange={(e) => setCurrentPassInput(e.target.value)}
                     className={`w-full border rounded-xl px-4 py-2.5 text-xs font-semibold focus:outline-none ${
-                      theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
+                      theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
                     }`}
                   />
                 </div>
@@ -609,7 +609,7 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
                     value={newPassInput}
                     onChange={(e) => setNewPassInput(e.target.value)}
                     className={`w-full border rounded-xl px-4 py-2.5 text-xs font-semibold focus:outline-none ${
-                      theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
+                      theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
                     }`}
                   />
                 </div>
@@ -623,7 +623,7 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
                     value={confirmPassInput}
                     onChange={(e) => setConfirmPassInput(e.target.value)}
                     className={`w-full border rounded-xl px-4 py-2.5 text-xs font-semibold focus:outline-none ${
-                      theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
+                      theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
                     }`}
                   />
                 </div>
@@ -636,7 +636,7 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
                       setChangePassAlert({ type: '', msg: '' });
                     }}
                     className={`flex-1 py-3 rounded-xl font-bold text-xs uppercase tracking-wider active:scale-95 transition-all ${
-                      theme === 'dark' ? 'bg-[#181931] text-slate-300 hover:bg-[#1b1c34]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      theme === 'dark' ? 'bg-[#0B223B] text-slate-300 hover:bg-[#1B3B5E]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
                     Cancel
@@ -760,7 +760,7 @@ const Login = ({ setToken }) => {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="e.g. admin"
-              className="w-full bg-[#0d0d1a] border border-[#1b1c34] rounded-xl px-4 py-3.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-violet-500 transition-all font-semibold"
+              className="w-full bg-[#051324] border border-[#1B3B5E] rounded-xl px-4 py-3.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-violet-500 transition-all font-semibold"
             />
           </div>
           <div>
@@ -771,7 +771,7 @@ const Login = ({ setToken }) => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••••••"
-              className="w-full bg-[#0d0d1a] border border-[#1b1c34] rounded-xl px-4 py-3.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-violet-500 transition-all font-semibold"
+              className="w-full bg-[#051324] border border-[#1B3B5E] rounded-xl px-4 py-3.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-violet-500 transition-all font-semibold"
             />
           </div>
 
@@ -1152,11 +1152,11 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
 
   // Create standard class names
   const cardStyle = theme === 'dark'
-    ? 'bg-[#131427] border-[#1b1c34]/50'
+    ? 'bg-[#081C33] border-[#1B3B5E]/50'
     : 'bg-white border-slate-200';
 
   const tableHeadStyle = theme === 'dark'
-    ? 'bg-[#181931] border-[#1b1c34]/60 text-slate-400'
+    ? 'bg-[#0B223B] border-[#1B3B5E]/60 text-slate-400'
     : 'bg-slate-50 border-slate-200 text-slate-600';
 
   const titleColor = theme === 'dark' ? 'text-white' : 'text-slate-800';
@@ -1166,7 +1166,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
     <div className="space-y-8 select-none">
       {/* Toast Alert */}
       {toastMsg && (
-        <div className="fixed top-6 right-6 z-50 bg-[#131427] border border-[#1b1c34] text-white rounded-2xl p-4 shadow-2xl flex items-center gap-3 animate-slide-in">
+        <div className="fixed top-6 right-6 z-50 bg-[#081C33] border border-[#1B3B5E] text-white rounded-2xl p-4 shadow-2xl flex items-center gap-3 animate-slide-in">
           <div className="w-7 h-7 rounded-full bg-violet-500/20 text-violet-400 flex items-center justify-center shrink-0">
             <i className="fas fa-info-circle text-xs" />
           </div>
@@ -1267,7 +1267,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                           <span className={subtitleColor}>{bar.label}</span>
                           <span className={titleColor}>{bar.value} / {bar.max}</span>
                         </div>
-                        <div className={`w-full h-1.5 rounded-full overflow-hidden ${theme === 'dark' ? 'bg-[#181931]' : 'bg-slate-100'}`}>
+                        <div className={`w-full h-1.5 rounded-full overflow-hidden ${theme === 'dark' ? 'bg-[#0B223B]' : 'bg-slate-100'}`}>
                           <div className={`h-full rounded-full ${bar.color}`} style={{ width: `${widthPercent}%` }} />
                         </div>
                       </div>
@@ -1344,7 +1344,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                       const y = 160 - ratio * 120;
                       return (
                         <g key={idx}>
-                          <line x1="40" y1={y} x2="420" y2={y} stroke={theme === 'dark' ? '#1b1c34' : '#f1f5f9'} strokeDasharray="4 4" strokeWidth="1" />
+                          <line x1="40" y1={y} x2="420" y2={y} stroke={theme === 'dark' ? '#1B3B5E' : '#f1f5f9'} strokeDasharray="4 4" strokeWidth="1" />
                           <text x="32" y={y + 3} fill="#64748b" className="text-[8px] font-bold" textAnchor="end">
                             ₹{formatCurrency(ratio * maxVal)}
                           </text>
@@ -1409,8 +1409,8 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                       const yWith = 160 - (d.withdrawals / maxVal) * 120;
                       return (
                         <g key={idx}>
-                          <circle cx={x} cy={yDep} r="3" fill="#3b82f6" stroke={theme === 'dark' ? '#131427' : '#fff'} strokeWidth="1.5" />
-                          <circle cx={x} cy={yWith} r="3" fill="#f43f5e" stroke={theme === 'dark' ? '#131427' : '#fff'} strokeWidth="1.5" />
+                          <circle cx={x} cy={yDep} r="3" fill="#3b82f6" stroke={theme === 'dark' ? '#081C33' : '#fff'} strokeWidth="1.5" />
+                          <circle cx={x} cy={yWith} r="3" fill="#f43f5e" stroke={theme === 'dark' ? '#081C33' : '#fff'} strokeWidth="1.5" />
                         </g>
                       );
                     })}
@@ -1464,7 +1464,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                 {stats.activePlansBreakdown && stats.activePlansBreakdown.length > 0 ? (
                   stats.activePlansBreakdown.map(p => (
                     <div key={p.id} className={`border rounded-2xl p-4 flex items-center justify-between shadow-sm ${
-                      theme === 'dark' ? 'bg-[#181931]/60 border-[#1b1c34]/50' : 'bg-slate-50 border-slate-100'
+                      theme === 'dark' ? 'bg-[#0B223B]/60 border-[#1B3B5E]/50' : 'bg-slate-50 border-slate-100'
                     }`}>
                       <div className="flex items-center gap-3">
                         <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
@@ -1482,7 +1482,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                       <div className="text-right">
                         <span className={`font-extrabold text-sm block ${theme === 'dark' ? 'text-slate-200' : 'text-slate-700'}`}>₹{formatCurrency(p.totalValue)}</span>
                         <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full inline-block mt-1 border ${
-                          theme === 'dark' ? 'bg-[#131427] border-[#1b1c34] text-slate-400' : 'bg-white border-slate-200 text-slate-500'
+                          theme === 'dark' ? 'bg-[#081C33] border-[#1B3B5E] text-slate-400' : 'bg-white border-slate-200 text-slate-500'
                         }`}>
                           {p.count} active
                         </span>
@@ -1501,7 +1501,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
       {/* Orders View */}
       {!loading && activeTab === 'orders' && (
         <div className={`border rounded-[1.8rem] overflow-hidden shadow-md ${cardStyle}`}>
-          <div className={`p-6 border-b flex flex-col md:flex-row md:items-center justify-between gap-4 ${theme === 'dark' ? 'border-[#1b1c34]/50' : 'border-slate-100'}`}>
+          <div className={`p-6 border-b flex flex-col md:flex-row md:items-center justify-between gap-4 ${theme === 'dark' ? 'border-[#1B3B5E]/50' : 'border-slate-100'}`}>
             <div>
               <span className={`text-sm font-bold uppercase tracking-wide ${titleColor}`}>Transactions Queue</span>
               <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">Pending payments awaiting verification • {filteredOrders.length} Total Orders</p>
@@ -1516,14 +1516,14 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                   onChange={(e) => { setOrderSearch(e.target.value); setOrderPage(1); }}
                   placeholder="Search ID, Mobile, UID, UTR..."
                   className={`border rounded-xl pl-8 pr-4 py-2 text-xs font-semibold focus:outline-none w-56 ${
-                    theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-white placeholder-slate-600 focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400 focus:border-violet-400'
+                    theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-white placeholder-slate-600 focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400 focus:border-violet-400'
                   }`}
                 />
                 <i className="fas fa-search absolute left-3 top-3 text-[10px] text-slate-400" />
               </div>
 
               {/* Status Filter Pills */}
-              <div className="flex items-center gap-1 bg-[#141528] p-1 rounded-xl border border-[#1b1c34]">
+              <div className="flex items-center gap-1 bg-[#06182C] p-1 rounded-xl border border-[#1B3B5E]">
                 {['ALL', 'Confirming', 'Admin Review', 'Pending', 'Completed', 'Canceled'].map((st) => (
                   <button
                     key={st}
@@ -1542,7 +1542,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
               <button
                 onClick={fetchData}
                 className={`text-[10px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-xl border flex items-center justify-center gap-1.5 transition-all active:scale-95 w-fit ${
-                  theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-slate-300 hover:text-white' : 'bg-slate-55 border-slate-200 text-slate-600 hover:text-slate-900'
+                  theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-slate-300 hover:text-white' : 'bg-slate-55 border-slate-200 text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <i className="fas fa-sync-alt" /> Sync Queue
@@ -1564,7 +1564,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1b1c34]/40">
+              <tbody className="divide-y divide-[#1B3B5E]/40">
                 {!Array.isArray(paginatedOrders) || paginatedOrders.length === 0 ? (
                   <tr>
                     <td colSpan="8" className="text-center py-12 text-slate-500 font-bold uppercase tracking-wider">
@@ -1593,7 +1593,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                       : (order.receiver_account || 'N/A');
 
                     return (
-                      <tr key={orderId} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#181931]/30' : 'hover:bg-slate-50'}`}>
+                      <tr key={orderId} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#0B223B]/30' : 'hover:bg-slate-50'}`}>
                         <td className="px-6 py-4">
                           <span className={`font-semibold block font-mono text-[12px] ${theme === 'dark' ? 'text-slate-200' : 'text-slate-700'}`}>{orderId}</span>
                           <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider mt-1 block">
@@ -1661,7 +1661,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                               <button
                                 onClick={() => handleCancel(order.order_id || orderId)}
                                 className={`font-bold px-3 py-2 rounded-xl active:scale-95 transition-all flex items-center gap-1.5 uppercase tracking-wider text-xs border ${
-                                  theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-red-400 hover:bg-red-500 hover:text-white' : 'bg-red-50 border-red-100 text-red-500 hover:bg-red-500 hover:text-white'
+                                  theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-red-400 hover:bg-red-500 hover:text-white' : 'bg-red-50 border-red-100 text-red-500 hover:bg-red-500 hover:text-white'
                                 }`}
                               >
                                 <i className="fas fa-times" /> Reject
@@ -1681,7 +1681,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
 
           {/* Orders Pagination Controls */}
           {filteredOrders.length > 0 && (
-            <div className={`p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-3 text-xs ${theme === 'dark' ? 'border-[#1b1c34]/50 text-slate-400' : 'border-slate-100 text-slate-600'}`}>
+            <div className={`p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-3 text-xs ${theme === 'dark' ? 'border-[#1B3B5E]/50 text-slate-400' : 'border-slate-100 text-slate-600'}`}>
               <div className="font-semibold text-[11px]">
                 Showing {Math.min((currentOrderPage - 1) * ordersPerPage + 1, filteredOrders.length)} to {Math.min(currentOrderPage * ordersPerPage, filteredOrders.length)} of {filteredOrders.length} orders
               </div>
@@ -1691,7 +1691,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                   disabled={currentOrderPage <= 1}
                   onClick={() => setOrderPage(p => Math.max(1, p - 1))}
                   className={`px-3 py-1.5 rounded-lg border font-bold text-[10px] uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
-                    theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] hover:text-white' : 'bg-slate-50 border-slate-200 hover:text-slate-900'
+                    theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] hover:text-white' : 'bg-slate-50 border-slate-200 hover:text-slate-900'
                   }`}
                 >
                   <i className="fas fa-chevron-left mr-1" /> Prev
@@ -1705,7 +1705,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                   disabled={currentOrderPage >= totalOrderPages}
                   onClick={() => setOrderPage(p => Math.min(totalOrderPages, p + 1))}
                   className={`px-3 py-1.5 rounded-lg border font-bold text-[10px] uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
-                    theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] hover:text-white' : 'bg-slate-50 border-slate-200 hover:text-slate-900'
+                    theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] hover:text-white' : 'bg-slate-50 border-slate-200 hover:text-slate-900'
                   }`}
                 >
                   Next <i className="fas fa-chevron-right ml-1" />
@@ -1719,7 +1719,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
       {/* Users View */}
       {!loading && activeTab === 'users' && (
         <div className={`border rounded-[1.8rem] overflow-hidden shadow-md ${cardStyle}`}>
-          <div className={`p-6 border-b flex flex-col md:flex-row md:items-center justify-between gap-4 ${theme === 'dark' ? 'border-[#1b1c34]/50' : 'border-slate-100'}`}>
+          <div className={`p-6 border-b flex flex-col md:flex-row md:items-center justify-between gap-4 ${theme === 'dark' ? 'border-[#1B3B5E]/50' : 'border-slate-100'}`}>
             <div>
               <span className={`text-sm font-bold uppercase tracking-wide ${titleColor}`}>Users Directory</span>
               <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">Directory of registered user wallets • {filteredUsers.length} Users</p>
@@ -1727,7 +1727,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
             
             <div className="flex flex-wrap items-center gap-3">
               {/* Status Filter Pills */}
-              <div className="flex items-center gap-1 bg-[#141528] p-1 rounded-xl border border-[#1b1c34]">
+              <div className="flex items-center gap-1 bg-[#06182C] p-1 rounded-xl border border-[#1B3B5E]">
                 {['ALL', 'ACTIVE', 'BLOCKED'].map((st) => (
                   <button
                     key={st}
@@ -1750,7 +1750,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                   onChange={(e) => { setUserSearch(e.target.value); setUserPage(1); }}
                   placeholder="Search UID, Name or Mobile..."
                   className={`border rounded-xl pl-8 pr-4 py-2 text-xs font-semibold focus:outline-none w-52 ${
-                    theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-white placeholder-slate-600 focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400 focus:border-violet-400'
+                    theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-white placeholder-slate-600 focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400 focus:border-violet-400'
                   }`}
                 />
                 <i className="fas fa-search absolute left-3 top-3 text-[10px] text-slate-400" />
@@ -1759,7 +1759,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
               <button
                 onClick={fetchData}
                 className={`text-[10px] font-bold uppercase tracking-wider px-3.5 py-2 rounded-xl border flex items-center gap-1.5 transition-all active:scale-95 ${
-                  theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-slate-300 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
+                  theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-slate-300 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <i className="fas fa-sync-alt" /> Refresh
@@ -1785,7 +1785,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                   <th className="px-6 py-4 text-right">Details</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1b1c34]/40">
+              <tbody className="divide-y divide-[#1B3B5E]/40">
                 {paginatedUsers.length === 0 ? (
                   <tr>
                     <td colSpan="12" className="text-center py-12 text-slate-500 font-bold uppercase tracking-wider">
@@ -1794,7 +1794,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                   </tr>
                 ) : (
                   paginatedUsers.map(u => (
-                    <tr key={u.id} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#181931]/30' : 'hover:bg-slate-50'}`}>
+                    <tr key={u.id} className={`transition-colors ${theme === 'dark' ? 'hover:bg-[#0B223B]/30' : 'hover:bg-slate-50'}`}>
                       <td className="px-6 py-4">
                         <span className={`font-semibold block font-mono text-[12px] ${theme === 'dark' ? 'text-slate-200' : 'text-slate-700'}`}>{u.uid}</span>
                         <span className={`text-[10px] block ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>{u.username || 'N/A'}</span>
@@ -1886,7 +1886,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
 
           {/* Users Pagination Controls */}
           {filteredUsers.length > 0 && (
-            <div className={`p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-3 text-xs ${theme === 'dark' ? 'border-[#1b1c34]/50 text-slate-400' : 'border-slate-100 text-slate-600'}`}>
+            <div className={`p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-3 text-xs ${theme === 'dark' ? 'border-[#1B3B5E]/50 text-slate-400' : 'border-slate-100 text-slate-600'}`}>
               <div className="font-semibold text-[11px]">
                 Showing {Math.min((currentUserPage - 1) * usersPerPage + 1, filteredUsers.length)} to {Math.min(currentUserPage * usersPerPage, filteredUsers.length)} of {filteredUsers.length} users
               </div>
@@ -1896,7 +1896,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                   disabled={currentUserPage <= 1}
                   onClick={() => setUserPage(p => Math.max(1, p - 1))}
                   className={`px-3 py-1.5 rounded-lg border font-bold text-[10px] uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
-                    theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] hover:text-white' : 'bg-slate-50 border-slate-200 hover:text-slate-900'
+                    theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] hover:text-white' : 'bg-slate-50 border-slate-200 hover:text-slate-900'
                   }`}
                 >
                   <i className="fas fa-chevron-left mr-1" /> Prev
@@ -1910,7 +1910,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                   disabled={currentUserPage >= totalUserPages}
                   onClick={() => setUserPage(p => Math.min(totalUserPages, p + 1))}
                   className={`px-3 py-1.5 rounded-lg border font-bold text-[10px] uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
-                    theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] hover:text-white' : 'bg-slate-50 border-slate-200 hover:text-slate-900'
+                    theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] hover:text-white' : 'bg-slate-50 border-slate-200 hover:text-slate-900'
                   }`}
                 >
                   Next <i className="fas fa-chevron-right ml-1" />
@@ -1923,7 +1923,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
           {showWithdrawModal && selectedUserForWithdraw && (
             <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm">
               <div className={`w-full max-w-sm rounded-3xl p-6 shadow-2xl border transition-all duration-300 ${
-                theme === 'dark' ? 'bg-[#131427] border-[#1b1c34] text-white' : 'bg-white border-slate-200 text-slate-800'
+                theme === 'dark' ? 'bg-[#081C33] border-[#1B3B5E] text-white' : 'bg-white border-slate-200 text-slate-800'
               }`}>
                 <div className="flex justify-between items-center mb-4">
                   <h3 className="text-sm font-bold uppercase tracking-wider">Debit Withdrawal</h3>
@@ -1936,7 +1936,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                 </div>
                 
                 <div className={`p-4 rounded-2xl mb-4 text-xs leading-relaxed ${
-                  theme === 'dark' ? 'bg-[#181931] text-slate-300' : 'bg-slate-50 text-slate-600'
+                  theme === 'dark' ? 'bg-[#0B223B] text-slate-300' : 'bg-slate-50 text-slate-600'
                 }`}>
                   <div className="flex justify-between mb-1">
                     <span>User UID:</span>
@@ -1961,7 +1961,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                       value={withdrawAmountInput}
                       onChange={(e) => setWithdrawAmountInput(e.target.value.replace(/\D/g, ''))}
                       className={`w-full border rounded-2xl px-4 py-3 text-sm focus:outline-none ${
-                        theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
+                        theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
                       }`}
                     />
                   </div>
@@ -1974,7 +1974,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                       value={withdrawUtrInput}
                       onChange={(e) => setWithdrawUtrInput(e.target.value.replace(/\s/g, ''))}
                       className={`w-full border rounded-2xl px-4 py-3 text-sm focus:outline-none ${
-                        theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
+                        theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
                       }`}
                     />
                   </div>
@@ -1984,7 +1984,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                   <button
                     onClick={() => setShowWithdrawModal(false)}
                     className={`flex-1 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider active:scale-95 transition-all ${
-                      theme === 'dark' ? 'bg-[#181931] text-slate-300 hover:bg-[#1b1c34]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      theme === 'dark' ? 'bg-[#0B223B] text-slate-300 hover:bg-[#1B3B5E]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
                     Cancel
@@ -2004,7 +2004,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
           {showEditBalanceModal && selectedUserForBalance && (
             <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm">
               <div className={`w-full max-w-sm rounded-3xl p-6 shadow-2xl border transition-all duration-300 ${
-                theme === 'dark' ? 'bg-[#131427] border-[#1b1c34] text-white' : 'bg-white border-slate-200 text-slate-800'
+                theme === 'dark' ? 'bg-[#081C33] border-[#1B3B5E] text-white' : 'bg-white border-slate-200 text-slate-800'
               }`}>
                 <div className="flex justify-between items-center mb-4">
                   <h3 className="text-sm font-bold uppercase tracking-wider">Adjust T Coin Balance</h3>
@@ -2017,7 +2017,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                 </div>
                 
                 <div className={`p-4 rounded-2xl mb-4 text-xs leading-relaxed ${
-                  theme === 'dark' ? 'bg-[#181931] text-slate-300' : 'bg-slate-50 text-slate-600'
+                  theme === 'dark' ? 'bg-[#0B223B] text-slate-300' : 'bg-slate-50 text-slate-600'
                 }`}>
                   <div className="flex justify-between mb-1">
                     <span>User UID:</span>
@@ -2042,7 +2042,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                       value={editBalanceInput}
                       onChange={(e) => setEditBalanceInput(e.target.value.replace(/[^\d.]/g, ''))}
                       className={`w-full border rounded-2xl px-4 py-3 text-sm focus:outline-none ${
-                        theme === 'dark' ? 'bg-[#181931] border-[#1b1c34] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
+                        theme === 'dark' ? 'bg-[#0B223B] border-[#1B3B5E] text-white focus:border-violet-500' : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-violet-400'
                       }`}
                     />
                   </div>
@@ -2052,7 +2052,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                   <button
                     onClick={() => setShowEditBalanceModal(false)}
                     className={`flex-1 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider active:scale-95 transition-all ${
-                      theme === 'dark' ? 'bg-[#181931] text-slate-300 hover:bg-[#1b1c34]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      theme === 'dark' ? 'bg-[#0B223B] text-slate-300 hover:bg-[#1B3B5E]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
                     Cancel
@@ -2073,10 +2073,10 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
           {showDetailsModal && selectedUserForDetails && (
             <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-md p-4">
               <div className={`w-full max-w-4xl max-h-[90vh] flex flex-col rounded-3xl shadow-2xl border transition-all duration-300 overflow-hidden ${
-                theme === 'dark' ? 'bg-[#131427] border-[#1b1c34] text-white' : 'bg-white border-slate-200 text-slate-800'
+                theme === 'dark' ? 'bg-[#081C33] border-[#1B3B5E] text-white' : 'bg-white border-slate-200 text-slate-800'
               }`}>
                 {/* Modal Header */}
-                <div className={`px-6 py-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-[#1b1c34] bg-[#16172e]' : 'border-slate-100 bg-slate-50'}`}>
+                <div className={`px-6 py-4 border-b flex justify-between items-center ${theme === 'dark' ? 'border-[#1B3B5E] bg-[#0A213A]' : 'border-slate-100 bg-slate-50'}`}>
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-2xl bg-indigo-600/20 text-indigo-500 flex items-center justify-center font-black text-sm">
                       {selectedUserForDetails.username?.charAt(0).toUpperCase() || selectedUserForDetails.uid?.charAt(0).toUpperCase() || 'U'}
@@ -2107,7 +2107,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                 </div>
 
                 {/* Tabs Bar */}
-                <div className={`flex border-b px-6 gap-2 overflow-x-auto text-xs font-bold ${theme === 'dark' ? 'border-[#1b1c34] bg-[#101124]' : 'border-slate-100 bg-slate-50/50'}`}>
+                <div className={`flex border-b px-6 gap-2 overflow-x-auto text-xs font-bold ${theme === 'dark' ? 'border-[#1B3B5E] bg-[#101124]' : 'border-slate-100 bg-slate-50/50'}`}>
                   {[
                     { id: 'overview', label: 'Overview', icon: 'fa-user' },
                     { id: 'banks', label: `Bank Accounts (${userDetailsData?.bank_accounts?.length || 0})`, icon: 'fa-university' },
@@ -2145,26 +2145,26 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                         <div className="space-y-5">
                           {/* 4 Metrics Grid */}
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                            <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#181931] border-[#1f203d]' : 'bg-slate-50 border-slate-200'}`}>
+                            <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#0B223B] border-[#123254]' : 'bg-slate-50 border-slate-200'}`}>
                               <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">INR Balance</span>
                               <div className="text-lg font-black text-emerald-500 mt-1">₹{Number(userDetailsData?.user?.inr_balance || 0).toFixed(2)}</div>
                             </div>
-                            <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#181931] border-[#1f203d]' : 'bg-slate-50 border-slate-200'}`}>
+                            <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#0B223B] border-[#123254]' : 'bg-slate-50 border-slate-200'}`}>
                               <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">T Coin Balance</span>
                               <div className="text-lg font-black text-amber-500 mt-1">₹{Number(userDetailsData?.user?.bcoin_balance || 0).toFixed(2)}</div>
                             </div>
-                            <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#181931] border-[#1f203d]' : 'bg-slate-50 border-slate-200'}`}>
+                            <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#0B223B] border-[#123254]' : 'bg-slate-50 border-slate-200'}`}>
                               <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Total Earnings</span>
                               <div className="text-lg font-black text-indigo-400 mt-1">₹{Number(userDetailsData?.user?.total_earnings || 0).toFixed(2)}</div>
                             </div>
-                            <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#181931] border-[#1f203d]' : 'bg-slate-50 border-slate-200'}`}>
+                            <div className={`p-4 rounded-2xl border ${theme === 'dark' ? 'bg-[#0B223B] border-[#123254]' : 'bg-slate-50 border-slate-200'}`}>
                               <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Today Profit</span>
                               <div className="text-lg font-black text-blue-400 mt-1">₹{Number(userDetailsData?.user?.today_profit || 0).toFixed(2)}</div>
                             </div>
                           </div>
 
                           {/* Profile Information Card */}
-                          <div className={`p-5 rounded-2xl border ${theme === 'dark' ? 'bg-[#181931]/60 border-[#1f203d]' : 'bg-slate-50 border-slate-200'}`}>
+                          <div className={`p-5 rounded-2xl border ${theme === 'dark' ? 'bg-[#0B223B]/60 border-[#123254]' : 'bg-slate-50 border-slate-200'}`}>
                             <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-4">Profile & Account Info</h4>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                               <div className="flex justify-between py-2 border-b border-slate-700/20">
@@ -2210,7 +2210,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                           ) : (
                             userDetailsData.bank_accounts.map((b, idx) => (
                               <div key={b.id || idx} className={`p-4 rounded-2xl border flex flex-col md:flex-row justify-between items-start md:items-center gap-3 ${
-                                theme === 'dark' ? 'bg-[#181931] border-[#1f203d]' : 'bg-slate-50 border-slate-200'
+                                theme === 'dark' ? 'bg-[#0B223B] border-[#123254]' : 'bg-slate-50 border-slate-200'
                               }`}>
                                 <div className="space-y-1">
                                   <div className="flex items-center gap-2">
@@ -2243,7 +2243,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                             <div className="overflow-x-auto">
                               <table className="w-full text-left border-collapse text-xs">
                                 <thead>
-                                  <tr className={`border-b font-bold uppercase tracking-wider ${theme === 'dark' ? 'border-[#1b1c34] text-slate-400' : 'border-slate-200 text-slate-500'}`}>
+                                  <tr className={`border-b font-bold uppercase tracking-wider ${theme === 'dark' ? 'border-[#1B3B5E] text-slate-400' : 'border-slate-200 text-slate-500'}`}>
                                     <th className="py-2.5">Date</th>
                                     <th className="py-2.5">Order ID</th>
                                     <th className="py-2.5">Type/Asset</th>
@@ -2252,7 +2252,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                                     <th className="py-2.5 text-right">Status</th>
                                   </tr>
                                 </thead>
-                                <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1b1c34]/50' : 'divide-slate-100'}`}>
+                                <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1B3B5E]/50' : 'divide-slate-100'}`}>
                                   {userDetailsData.deposits.map(d => (
                                     <tr key={d.id || d.order_id} className="hover:bg-white/5 transition-colors">
                                       <td className="py-2.5 text-slate-400">{new Date(d.created_at).toLocaleString('en-IN')}</td>
@@ -2289,13 +2289,13 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                             <div className="overflow-x-auto">
                               <table className="w-full text-left border-collapse text-xs">
                                 <thead>
-                                  <tr className={`border-b font-bold uppercase tracking-wider ${theme === 'dark' ? 'border-[#1b1c34] text-slate-400' : 'border-slate-200 text-slate-500'}`}>
+                                  <tr className={`border-b font-bold uppercase tracking-wider ${theme === 'dark' ? 'border-[#1B3B5E] text-slate-400' : 'border-slate-200 text-slate-500'}`}>
                                     <th className="py-2.5">Date</th>
                                     <th className="py-2.5">Description</th>
                                     <th className="py-2.5 text-right">Amount</th>
                                   </tr>
                                 </thead>
-                                <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1b1c34]/50' : 'divide-slate-100'}`}>
+                                <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1B3B5E]/50' : 'divide-slate-100'}`}>
                                   {userDetailsData.withdrawals.map(w => (
                                     <tr key={w.id} className="hover:bg-white/5 transition-colors">
                                       <td className="py-2.5 text-slate-400 font-semibold">{new Date(w.created_at).toLocaleString('en-IN')}</td>
@@ -2321,7 +2321,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                             <div className="overflow-x-auto">
                               <table className="w-full text-left border-collapse text-xs">
                                 <thead>
-                                  <tr className={`border-b font-bold uppercase tracking-wider ${theme === 'dark' ? 'border-[#1b1c34] text-slate-400' : 'border-slate-200 text-slate-500'}`}>
+                                  <tr className={`border-b font-bold uppercase tracking-wider ${theme === 'dark' ? 'border-[#1B3B5E] text-slate-400' : 'border-slate-200 text-slate-500'}`}>
                                     <th className="py-2.5">UID</th>
                                     <th className="py-2.5">Mobile</th>
                                     <th className="py-2.5">INR Balance</th>
@@ -2329,7 +2329,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                                     <th className="py-2.5 text-right">Joined Date</th>
                                   </tr>
                                 </thead>
-                                <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1b1c34]/50' : 'divide-slate-100'}`}>
+                                <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1B3B5E]/50' : 'divide-slate-100'}`}>
                                   {userDetailsData.team.map(m => (
                                     <tr key={m.id} className="hover:bg-white/5 transition-colors">
                                       <td className="py-2.5 font-mono font-bold text-indigo-400">{m.uid}</td>
@@ -2357,7 +2357,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                             <div className="overflow-x-auto">
                               <table className="w-full text-left border-collapse text-xs">
                                 <thead>
-                                  <tr className={`border-b font-bold uppercase tracking-wider ${theme === 'dark' ? 'border-[#1b1c34] text-slate-400' : 'border-slate-200 text-slate-500'}`}>
+                                  <tr className={`border-b font-bold uppercase tracking-wider ${theme === 'dark' ? 'border-[#1B3B5E] text-slate-400' : 'border-slate-200 text-slate-500'}`}>
                                     <th className="py-2.5">Order ID</th>
                                     <th className="py-2.5">Amount</th>
                                     <th className="py-2.5">Expected Income</th>
@@ -2365,7 +2365,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                                     <th className="py-2.5 text-right">Status</th>
                                   </tr>
                                 </thead>
-                                <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1b1c34]/50' : 'divide-slate-100'}`}>
+                                <tbody className={`divide-y ${theme === 'dark' ? 'divide-[#1B3B5E]/50' : 'divide-slate-100'}`}>
                                   {userDetailsData.plans.map(p => (
                                     <tr key={p.id || p.order_id} className="hover:bg-white/5 transition-colors">
                                       <td className="py-2.5 font-mono text-indigo-400">{p.order_id}</td>
@@ -2386,7 +2386,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
                 </div>
 
                 {/* Modal Footer */}
-                <div className={`px-6 py-4 border-t flex justify-end ${theme === 'dark' ? 'border-[#1b1c34] bg-[#16172e]' : 'border-slate-100 bg-slate-50'}`}>
+                <div className={`px-6 py-4 border-t flex justify-end ${theme === 'dark' ? 'border-[#1B3B5E] bg-[#0A213A]' : 'border-slate-100 bg-slate-50'}`}>
                   <button
                     onClick={() => setShowDetailsModal(false)}
                     className="px-6 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider bg-indigo-600 hover:bg-indigo-500 text-white active:scale-95 transition-all shadow-md shadow-indigo-600/20"
@@ -2419,7 +2419,7 @@ const Dashboard = ({ token, handleLogout, activeTab, theme }) => {
       )}
 
       {!loading && activeTab === 'settings' && (
-        <SettingsManager token={token} handleLogout={handleLogout} theme={theme} />
+        <SettingsManager apiBase={API_BASE} token={token} handleLogout={handleLogout} theme={theme} />
       )}
 
       {!loading && activeTab === 'disputes' && (

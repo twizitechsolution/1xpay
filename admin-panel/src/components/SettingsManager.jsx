@@ -106,10 +106,11 @@ export default function SettingsManager({ apiBase, token, theme, handleLogout })
   const [rotationSaving, setRotationSaving] = useState(false);
   const [triggering, setTriggering] = useState(false);
 
-  const API_ADMIN_BASE = apiBase.endsWith('/admin') ? apiBase : `${apiBase.replace(/\/$/, '')}/admin`;
+  const resolvedBase = (apiBase || (typeof window !== 'undefined' && window.location?.protocol?.startsWith('http') ? `${window.location.origin}/api/admin` : (import.meta.env.VITE_API_URL || '/api/admin'))).replace(/\/$/, '');
+  const API_ADMIN_BASE = resolvedBase.endsWith('/admin') ? resolvedBase : `${resolvedBase}/admin`;
 
   const getHeaders = () => {
-    const authToken = token || localStorage.getItem('admin_token') || '';
+    const authToken = token || localStorage.getItem('adminToken') || localStorage.getItem('admin_token') || '';
     return { headers: { Authorization: `Bearer ${authToken}` } };
   };
 

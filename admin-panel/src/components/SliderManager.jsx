@@ -99,25 +99,25 @@ const SliderManager = ({ token, theme }) => {
 
   // Styled classes based on active theme
   const cardStyle = theme === 'dark'
-    ? 'bg-[#131427] border-[#1b1c34]/50'
+    ? 'bg-[#081C33] border-[#1B3B5E]/50'
     : 'bg-white border-slate-200';
 
   const innerCardStyle = theme === 'dark'
-    ? 'bg-[#181931]/60 border-[#1b1c34]/40 hover:border-slate-700'
+    ? 'bg-[#0B223B]/60 border-[#1B3B5E]/40 hover:border-slate-700'
     : 'bg-slate-50 border-slate-200 hover:border-slate-300';
 
   const titleColor = theme === 'dark' ? 'text-white' : 'text-slate-800';
   const subtitleColor = theme === 'dark' ? 'text-slate-400' : 'text-slate-500';
 
   const buttonStyle = theme === 'dark'
-    ? 'bg-[#181931] border-[#1b1c34] text-slate-300 hover:text-white'
+    ? 'bg-[#0B223B] border-[#1B3B5E] text-slate-300 hover:text-white'
     : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900';
 
   return (
     <div className="space-y-6 select-none">
       {/* Toast Alert */}
       {message && (
-        <div className="fixed top-6 right-6 z-50 bg-[#131427] border border-[#1b1c34] text-white rounded-2xl p-4 shadow-2xl flex items-center gap-3 animate-slide-in">
+        <div className="fixed top-6 right-6 z-50 bg-[#081C33] border border-[#1B3B5E] text-white rounded-2xl p-4 shadow-2xl flex items-center gap-3 animate-slide-in">
           <div className="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
             <i className="fas fa-check-circle text-xs" />
           </div>
@@ -141,7 +141,7 @@ const SliderManager = ({ token, theme }) => {
 
         <div className="flex items-center justify-center w-full">
           <label className={`flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-2xl cursor-pointer transition-all select-none ${
-            theme === 'dark' ? 'border-[#1b1c34] hover:bg-[#181931]/30 hover:border-slate-700' : 'border-slate-200 hover:bg-slate-50 hover:border-slate-350'
+            theme === 'dark' ? 'border-[#1B3B5E] hover:bg-[#0B223B]/30 hover:border-slate-700' : 'border-slate-200 hover:bg-slate-50 hover:border-slate-350'
           }`}>
             <div className="flex flex-col items-center justify-center pt-5 pb-6">
               {uploading ? (
@@ -201,18 +201,18 @@ const SliderManager = ({ token, theme }) => {
                 key={slide.id} 
                 className={`border rounded-2xl overflow-hidden relative group transition-all flex flex-col justify-between ${innerCardStyle}`}
               >
-                <div className="aspect-video relative overflow-hidden bg-[#0d0d1a]">
+                <div className="aspect-video relative overflow-hidden bg-[#051324]">
                   <img
                     src={slide.image_data}
                     alt={`Slider Banner ${slide.id}`}
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute top-3 left-3 bg-[#0d0d1a]/80 backdrop-blur border border-[#1b1c34] text-slate-300 text-[9px] font-mono px-2 py-0.5 rounded-full select-none">
+                  <div className="absolute top-3 left-3 bg-[#051324]/80 backdrop-blur border border-[#1B3B5E] text-slate-300 text-[9px] font-mono px-2 py-0.5 rounded-full select-none">
                     ID: {slide.id}
                   </div>
                 </div>
 
-                <div className={`p-4 flex items-center justify-between gap-4 border-t ${theme === 'dark' ? 'border-[#1b1c34]/40' : 'border-slate-200/60'}`}>
+                <div className={`p-4 flex items-center justify-between gap-4 border-t ${theme === 'dark' ? 'border-[#1B3B5E]/40' : 'border-slate-200/60'}`}>
                   <div className="text-[9px] text-slate-500 font-bold uppercase tracking-widest truncate">
                     Seeded: {new Date(slide.created_at).toLocaleDateString('en-IN')}
                   </div>
