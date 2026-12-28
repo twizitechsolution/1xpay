@@ -116,6 +116,7 @@ app.get(['/uploads/1XPay.apk', '/uploads/TpayX.apk', '/1XPay.apk', '/TpayX.apk',
     res.setHeader('Content-Disposition', 'attachment; filename="1XPay.apk"');
     return res.sendFile(apkPath);
   }
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   return res.status(404).json({ success: false, error: '1XPay APK file not found on server' });
 });
 
