@@ -73,6 +73,7 @@ const staticUploadsDir = path.join(__dirname, '../public/uploads');
 const uploadsDir = staticUploadsDir;
 const staticPublicDir = path.join(__dirname, '../public');
 const adminDistDir = path.join(__dirname, '../../admin-panel/dist');
+const frontendDistDir = path.join(__dirname, '../../frontend/dist');
 const tmpUploadsDir = '/tmp/uploads';
 
 if (!fs.existsSync(staticUploadsDir)) {
@@ -82,15 +83,25 @@ if (!fs.existsSync(staticUploadsDir)) {
 app.use('/uploads', express.static(staticUploadsDir));
 app.use('/api/uploads', express.static(staticUploadsDir));
 app.use(express.static(staticPublicDir));
+app.use(express.static(frontendDistDir, { index: false }));
 
 // Serve Admin Panel SPA
 app.use('/admin', express.static(adminDistDir));
-app.get(['/admin', '/admin/*', '/login', '/admin/login'], (req, res) => {
+app.get(['/admin', '/admin/*', '/admin/login'], (req, res) => {
   const indexHtml = path.join(adminDistDir, 'index.html');
   if (fs.existsSync(indexHtml)) {
     return res.sendFile(indexHtml);
   }
   return res.status(503).send('Admin panel is not built yet. Run npm run build in admin-panel/.');
+});
+
+// Serve Full 1XPay Web App (same native-style mobile interface as the APK)
+app.get(['/login', '/signup', '/register', '/app', '/app/*', '/home', '/buy', '/sell', '/bank', '/my', '/history', '/memberInvite'], (req, res) => {
+  const appIndex = path.join(frontendDistDir, 'index.html');
+  if (fs.existsSync(appIndex)) {
+    return res.sendFile(appIndex);
+  }
+  return res.status(503).send('1XPay web app is not available.');
 });
 
 if (process.env.VERCEL) {

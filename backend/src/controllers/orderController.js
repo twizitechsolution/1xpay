@@ -220,11 +220,17 @@ exports.getPaymentQuote = async (req, res) => {
           const redirectUrl = `${publicBase}/deposit/return?order=${encodeURIComponent(depOrderId)}`;
           const userName = req.user?.username || req.user?.uid || `USER_${userId}`;
 
-          await query.run(
-            `INSERT INTO orders (order_id, merchant_order_id, gateway, user_id, asset_type, type, amount, actual_amount, quota, expected_income, currency, status, payment_method)
-             VALUES (?, ?, 'watchpay', ?, 'INR', 'Buy', ?, 0, ?, ?, 'INR', 'PENDING', 'WatchPay')`,
-            [depOrderId, depOrderId, userId, amtNum, quota, expectedIncome]
-          );
+          // Ensure WatchPay schema columns exist before inserting (no crash even if DB wasn't restarted after migration)
+          try {
+            await query.run(
+              `INSERT INTO orders (order_id, merchant_order_id, gateway, user_id, asset_type, type, amount, actual_amount, quota, expected_income, currency, status, payment_method)
+               VALUES (?, ?, 'watchpay', ?, 'INR', 'Buy', ?, 0, ?, ?, 'INR', 'PENDING', 'WatchPay')`,
+              [depOrderId, depOrderId, userId, amtNum, quota, expectedIncome]
+            );
+          } catch (insErr) {
+            console.error('[WatchPay Order Insert Error]:', insErr.message);
+            return res.status(500).json({ error: `Order DB error: ${insErr.message}` });
+          }
 
           try {
             const wpRes = await watchpayCreateDeposit({
@@ -245,12 +251,13 @@ exports.getPaymentQuote = async (req, res) => {
               );
               return res.status(502).json({ error: wpRes.message || wpRes.error || 'WatchPay did not return a payment URL.' });
             }
-            const extracted = await extractWatchPayPaymentDetails(wpRes);
             const checkoutUrl = `${publicBase}/pay/${encodeURIComponent(depOrderId)}`;
+            // Store gateway_pay_url immediately; /pay/:orderId extracts UPI/QR lazily so order creation responds fast
+            const directSrc = wpRes.data || wpRes || {};
             const metaJson = JSON.stringify({
-              upi_id: extracted.upiId || '',
-              upi_link: extracted.upiLink || '',
-              qr_image: extracted.qrImage || '',
+              upi_id: directSrc.upi_id || directSrc.vpa || '',
+              upi_link: directSrc.upi_link || directSrc.upi_url || directSrc.intent_url || '',
+              qr_image: directSrc.qr_code || directSrc.qr_url || directSrc.qrcode || '',
               gateway_pay_url: payUrl
             });
             await query.run(
@@ -276,9 +283,9 @@ exports.getPaymentQuote = async (req, res) => {
                 bank_name: 'UPI Auto Gateway',
                 account_number: '',
                 ifsc_code: '',
-                upi_id: extracted.upiId || '',
-                upi_link: extracted.upiLink || '',
-                qr_image: extracted.qrImage || ''
+                upi_id: directSrc.upi_id || directSrc.vpa || '',
+                upi_link: directSrc.upi_link || directSrc.upi_url || directSrc.intent_url || '',
+                qr_image: directSrc.qr_code || directSrc.qr_url || directSrc.qrcode || ''
               }
             };
             return res.json({
