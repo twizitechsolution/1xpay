@@ -50,6 +50,13 @@ const SettingsManager = ({ token, theme, handleLogout }) => {
       return s?.winpey_api_secret || 'fc4a56a2439f47c19213c747ee5693c6';
     } catch { return 'fc4a56a2439f47c19213c747ee5693c6'; }
   });
+  // WatchPay Gateway Settings (Pay-in only; secret never cached in localStorage)
+  const [watchpayEnabled, setWatchpayEnabled] = useState(false);
+  const [watchpayBaseUrl, setWatchpayBaseUrl] = useState('https://watchpay.cc');
+  const [watchpayApiKey, setWatchpayApiKey] = useState('');
+  const [watchpayApiSecret, setWatchpayApiSecret] = useState('');
+  const [watchpaySecretSet, setWatchpaySecretSet] = useState(false);
+  const [showWatchpaySecret, setShowWatchpaySecret] = useState(false);
   const [paymentMode, setPaymentMode] = useState(() => {
     try {
       const s = JSON.parse(localStorage.getItem('admin_cached_settings'));
@@ -129,6 +136,11 @@ const SettingsManager = ({ token, theme, handleLogout }) => {
         if (s.telegram_link) setTelegramLink(s.telegram_link);
         if (s.winpey_api_key) setWinpeyApiKey(s.winpey_api_key);
         if (s.winpey_api_secret) setWinpeyApiSecret(s.winpey_api_secret);
+        setWatchpayEnabled(Boolean(s.watchpay_enabled));
+        setWatchpayBaseUrl(s.watchpay_base_url || 'https://watchpay.cc');
+        setWatchpayApiKey(s.watchpay_api_key || '');
+        setWatchpaySecretSet(Boolean(s.watchpay_api_secret_set));
+        setWatchpayApiSecret('');
         setPaymentMode(s.payment_mode || 'gateway');
         setUpiIds(s.upi_ids ? s.upi_ids.split(',').join('\n') : '');
       }
@@ -204,6 +216,10 @@ const SettingsManager = ({ token, theme, handleLogout }) => {
           telegram_link: telegramLink,
           winpey_api_key: winpeyApiKey,
           winpey_api_secret: winpeyApiSecret,
+          watchpay_enabled: watchpayEnabled,
+          watchpay_base_url: (watchpayBaseUrl || 'https://watchpay.cc').replace(/\/+$/, ''),
+          watchpay_api_key: watchpayApiKey,
+          watchpay_api_secret: watchpayApiSecret,
           payment_mode: paymentMode,
           upi_ids: upiIds.split('\n').map(s => s.trim()).filter(Boolean).join(',')
         },
@@ -615,6 +631,62 @@ const SettingsManager = ({ token, theme, handleLogout }) => {
                   </span>
                 </div>
               )}
+            </div>
+
+            {/* WatchPay Merchant Payment Gateway */}
+            <div className={`border rounded-2xl p-5 space-y-4 ${row}`}>
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-3.5">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs border ${isDark ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30' : 'bg-cyan-50 text-cyan-600 border-cyan-200'}`}>
+                    <i className="fas fa-bolt text-base" />
+                  </div>
+                  <div>
+                    <span className={`font-black text-xs uppercase tracking-wide block ${text1}`}>WatchPay Merchant Gateway</span>
+                    <span className="block text-[8px] text-slate-500 font-black tracking-[0.1em] uppercase mt-1">Pay-in (Deposits Only) • SHA256 Verified</span>
+                  </div>
+                </div>
+                <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full ${watchpayEnabled ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-slate-500/15 text-slate-400 border border-slate-500/30'}`}>
+                  {watchpayEnabled ? 'Enabled' : 'Disabled'}
+                </span>
+              </div>
+
+              <div>
+                <label className={`flex items-center justify-between gap-3 border rounded-xl px-4 py-3 cursor-pointer ${isDark ? 'bg-[#081C33] border-[#28C2FF]/20' : 'bg-white border-slate-200'}`}>
+                  <span className={`text-[10px] font-black uppercase tracking-wider ${text2}`}>Enable WatchPay Deposits (Pay-in)</span>
+                  <input type="checkbox" checked={watchpayEnabled} onChange={e => setWatchpayEnabled(e.target.checked)} className="w-4 h-4 accent-emerald-500" />
+                </label>
+              </div>
+
+              <div>
+                <label className={`block text-[10px] font-black uppercase tracking-wider mb-1.5 ${text2}`}>WatchPay Base URL</label>
+                <input type="text" placeholder="https://watchpay.cc" value={watchpayBaseUrl} onChange={e => setWatchpayBaseUrl(e.target.value)}
+                  className={`w-full border rounded-xl px-4 py-3 text-xs font-mono font-semibold focus:outline-none ${inp}`} />
+              </div>
+
+              <div>
+                <label className={`block text-[10px] font-black uppercase tracking-wider mb-1.5 ${text2}`}>WatchPay API Key (X-Api-Key)</label>
+                <input type="text" placeholder="Enter WatchPay API Key" value={watchpayApiKey} onChange={e => setWatchpayApiKey(e.target.value)}
+                  className={`w-full border rounded-xl px-4 py-3 text-xs font-mono font-semibold focus:outline-none ${inp}`} />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className={`block text-[10px] font-black uppercase tracking-wider ${text2}`}>WatchPay API Secret (X-Api-Secret)</label>
+                  {watchpaySecretSet && <span className="text-[9px] font-bold text-emerald-400 uppercase"><i className="fas fa-lock mr-1" />Stored Securely</span>}
+                </div>
+                <div className="relative">
+                  <input type={showWatchpaySecret ? 'text' : 'password'} placeholder={watchpaySecretSet ? 'Leave blank to keep existing secret' : 'Enter WatchPay API Secret'} value={watchpayApiSecret} onChange={e => setWatchpayApiSecret(e.target.value)}
+                    className={`w-full border rounded-xl pl-4 pr-10 py-3 text-xs font-mono font-semibold focus:outline-none ${inp}`} autoComplete="new-password" />
+                  <button type="button" onClick={() => setShowWatchpaySecret(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-400">
+                    <i className={`fas ${showWatchpaySecret ? 'fa-eye-slash' : 'fa-eye'} text-xs`} />
+                  </button>
+                </div>
+              </div>
+
+              <div className={`text-[10px] space-y-1 rounded-xl p-3 border font-mono ${isDark ? 'bg-[#06182C] border-[#28C2FF]/15 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
+                <div className="font-sans font-black uppercase tracking-wider text-[9px] text-slate-400 mb-1">Deposit Webhook URL (Configure in WatchPay Portal)</div>
+                <div className="break-all">Deposit: {(typeof window !== 'undefined' ? window.location.origin : 'https://1xpay.live')}/api/webhooks/watchpay/deposit</div>
+              </div>
             </div>
 
             {/* Winpey Payment Gateway API Key & Secret */}

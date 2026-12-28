@@ -23,6 +23,8 @@ const orderController = require('./controllers/orderController');
 const authMiddleware = require('./middleware/authMiddleware');
 const adminAuth = require('./middleware/adminAuth');
 const adminController = require('./controllers/adminController');
+const watchpayController = require('./controllers/watchpayController');
+const { ensureWatchPaySchema, normalizeBaseUrl, toBool } = require('./services/watchpayService');
 const { sendPushNotification } = require('./firebase');
 const { getRandomSellerName, getBankNameFromUpi, sanitizeSellerName, sanitizeBankName, getAdminFallbackReceiver } = require('./utils/merchantHelper');
 
@@ -587,7 +589,14 @@ app.get('/api/settings', async (req, res) => {
     let tgUser = match ? '@' + match[1] : (fullConfig.telegram_username || '@1XPay');
     fullConfig.telegram_link = tgLink;
     fullConfig.telegram_username = tgUser;
-    return res.json({ success: true, settings: fullConfig });
+    // Never expose gateway API keys or secrets to public/frontend clients
+    const publicSettings = { ...fullConfig };
+    delete publicSettings.watchpay_api_key;
+    delete publicSettings.watchpay_api_secret;
+    delete publicSettings.winpey_api_key;
+    delete publicSettings.winpey_api_secret;
+    publicSettings.watchpay_enabled = toBool(fullConfig.watchpay_enabled, false);
+    return res.json({ success: true, settings: publicSettings });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -946,7 +955,15 @@ app.delete('/api/admin/commission-slabs/:id', adminAuth, async (req, res) => {
 app.get('/api/admin/settings', adminAuth, async (req, res) => {
   try {
     const fullConfig = await getSettingsMap();
-    return res.json({ success: true, settings: fullConfig });
+    const safeConfig = {
+      ...fullConfig,
+      watchpay_enabled: toBool(fullConfig.watchpay_enabled, false),
+      watchpay_base_url: normalizeBaseUrl(fullConfig.watchpay_base_url || 'https://watchpay.cc'),
+      watchpay_api_key: fullConfig.watchpay_api_key || '',
+      watchpay_api_secret_set: Boolean(fullConfig.watchpay_api_secret && String(fullConfig.watchpay_api_secret).trim() !== ''),
+      watchpay_api_secret: ''
+    };
+    return res.json({ success: true, settings: safeConfig });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -963,6 +980,10 @@ app.post('/api/admin/settings', adminAuth, async (req, res) => {
       telegram_link,
       winpey_api_key,
       winpey_api_secret,
+      watchpay_enabled,
+      watchpay_base_url,
+      watchpay_api_key,
+      watchpay_api_secret,
       payment_mode,
       upi_ids,
       deposit_commission_percent,
@@ -1000,6 +1021,21 @@ app.post('/api/admin/settings', adminAuth, async (req, res) => {
       payment_mode: payment_mode || "gateway",
       upi_ids: upi_ids || ""
     };
+
+    // WatchPay settings (Pay-in only, dynamic, zero hardcoded credentials)
+    if (watchpay_enabled !== undefined) {
+      settingsToSave.watchpay_enabled = toBool(watchpay_enabled, false);
+    }
+    if (watchpay_base_url !== undefined) {
+      settingsToSave.watchpay_base_url = normalizeBaseUrl(watchpay_base_url || 'https://watchpay.cc');
+    }
+    if (watchpay_api_key !== undefined) {
+      settingsToSave.watchpay_api_key = String(watchpay_api_key || '').trim();
+    }
+    // Only overwrite stored secret when a new non-empty value is provided
+    if (watchpay_api_secret !== undefined && String(watchpay_api_secret || '').trim() !== '') {
+      settingsToSave.watchpay_api_secret = String(watchpay_api_secret).trim();
+    }
 
     const depPct = deposit_commission_percent ?? user_commission_percent ?? commission_percent;
     if (depPct !== undefined && depPct !== null && depPct !== '') {
@@ -1944,6 +1980,14 @@ const handlePayoutCallback = async (req, res) => {
 app.post('/api/payment/payout-callback', handlePayoutCallback);
 app.get('/api/payment/payout-callback', handlePayoutCallback);
 
+// ─── WATCHPAY MERCHANT PAYMENT GATEWAY ROUTES (PAY-IN ONLY) ─────────────────
+app.post('/api/webhooks/watchpay/deposit', watchpayController.handleDepositWebhook);
+app.get('/deposit/return', watchpayController.renderDepositReturnPage);
+
+app.post('/api/watchpay/deposit/create', authMiddleware, watchpayController.createWatchPayDeposit);
+app.get('/api/watchpay/deposit/status', watchpayController.getWatchPayDepositStatus);
+app.post('/api/watchpay/deposit/bind-utr', authMiddleware, watchpayController.bindWatchPayUtr);
+
 // Winpey User Return Endpoint (after payment completes)
 app.get('/api/payment/return', async (req, res) => {
   const { order_id, merchant_order_id } = req.query;
@@ -2098,6 +2142,14 @@ if (!process.env.VERCEL) {
     try {
       await initDb();
       dbInitialized = true;
+
+      // Ensure WatchPay additive schema columns exist
+      try {
+        await ensureWatchPaySchema();
+        console.log('[WatchPay] Schema verified and ready.');
+      } catch (wpErr) {
+        console.warn('[WatchPay Schema Warning]:', wpErr.message);
+      }
 
       // Ensure admin credentials exist and are ready in settings
       try {
