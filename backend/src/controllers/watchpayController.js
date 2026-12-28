@@ -108,12 +108,85 @@ function scanHtmlForPaymentDetails(text = '') {
   return { upiLink, upiId, qrImage, embedUrl };
 }
 
+async function fetchToWalletOrderDetails(embedUrl) {
+  if (!embedUrl) return null;
+  try {
+    const parsed = new URL(embedUrl);
+    const orderNo = parsed.searchParams.get('orderNo');
+    if (!orderNo) return null;
+    const origin = parsed.origin;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const resp = await fetch(`${origin}/prod-api/api/wallet/getOrder`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json;charset=UTF-8',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({ orderNo }),
+        signal: controller.signal
+      });
+      const json = await resp.json();
+      if (!json || Number(json.code) !== 200 || !json.data) return null;
+      const d = json.data;
+      const links = d.payUpiLinkList || {};
+      const countDown = Number(d.countDown);
+      return {
+        orderNo: d.orderNo || orderNo,
+        upstreamOrigin: origin,
+        upiId: d.upi || '',
+        remark: d.remark || d.orderNo || orderNo,
+        payAmount: Number(d.payAmount || d.amount || 0),
+        upiLink: d.payUrl || links.upi || '',
+        paytmLink: links.paytm || '',
+        phonepeLink: links.phonepe || '',
+        expiresAtMs: Number.isFinite(countDown) && countDown >= 0 ? Date.now() + countDown * 1000 : null,
+        upstreamStatus: Number(d.status || 1)
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (err) {
+    console.warn('[WatchPay] fetchToWalletOrderDetails error:', err.message);
+    return null;
+  }
+}
+
+async function submitToWalletUtr(upstreamOrigin, orderNo, utr) {
+  if (!upstreamOrigin || !orderNo || !utr) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const resp = await fetch(`${upstreamOrigin}/prod-api/api/wallet/submit`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json;charset=UTF-8',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({ utr: String(utr).trim(), orderNo: String(orderNo).trim() }),
+      signal: controller.signal
+    });
+    return await resp.json();
+  } catch (err) {
+    console.warn('[WatchPay] submitToWalletUtr error:', err.message);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function extractWatchPayPaymentDetails(wpRes = {}) {
   const src = wpRes.data || wpRes || {};
   let upiLink = src.upi_link || src.upi_url || src.intent_url || src.deeplink || src.deep_link || '';
   let upiId = src.upi_id || src.vpa || src.upi || src.payee_vpa || '';
   let qrImage = src.qr_code || src.qr_url || src.qrcode || src.qr_image || '';
   let embedUrl = src.embed_url || '';
+  let paytmLink = '';
+  let phonepeLink = '';
+  let remark = src.remark || '';
+  let orderNo = '';
+  let upstreamOrigin = '';
   let expiresAtMs = parseExpiryMs(src) || parseExpiryMs(wpRes);
   const payUrl = src.pay_url || wpRes.pay_url || '';
 
@@ -123,7 +196,7 @@ async function extractWatchPayPaymentDetails(wpRes = {}) {
     if (m) upiId = decodeURIComponent(m[1]);
   }
 
-  // Server-side inspect pay_url (and 1-hop iframe if present) to grab UPI intent / VPA / QR / embedUrl
+  // Server-side inspect pay_url (and 1-hop iframe + live wallet JSON API if present)
   if (payUrl && (!upiLink || !upiId) && !embedUrl) {
     try {
       const text = await fetchTextWithTimeout(payUrl, 5000);
@@ -133,15 +206,28 @@ async function extractWatchPayPaymentDetails(wpRes = {}) {
       if (found.qrImage && !qrImage) qrImage = found.qrImage;
       if (found.embedUrl && !embedUrl) embedUrl = found.embedUrl;
 
-      // Follow 1-hop iframe if no direct UPI link was found yet
-      if (embedUrl && !upiLink) {
-        try {
-          const innerText = await fetchTextWithTimeout(embedUrl, 4000);
-          const innerFound = scanHtmlForPaymentDetails(innerText);
-          if (innerFound.upiLink && !upiLink) upiLink = innerFound.upiLink;
-          if (innerFound.upiId && !upiId) upiId = innerFound.upiId;
-          if (innerFound.qrImage && !qrImage) qrImage = innerFound.qrImage;
-        } catch {}
+      // Primary path: query live JSON API of embedded cashier (e.g. fast.to-wallet.com/prod-api/api/wallet/getOrder)
+      if (embedUrl) {
+        const liveData = await fetchToWalletOrderDetails(embedUrl);
+        if (liveData) {
+          if (liveData.upiId) upiId = liveData.upiId;
+          if (liveData.upiLink) upiLink = liveData.upiLink;
+          if (liveData.paytmLink) paytmLink = liveData.paytmLink;
+          if (liveData.phonepeLink) phonepeLink = liveData.phonepeLink;
+          if (liveData.remark) remark = liveData.remark;
+          if (liveData.orderNo) orderNo = liveData.orderNo;
+          if (liveData.upstreamOrigin) upstreamOrigin = liveData.upstreamOrigin;
+          if (liveData.expiresAtMs) expiresAtMs = liveData.expiresAtMs;
+        } else if (!upiLink) {
+          // Fallback: scan inner HTML
+          try {
+            const innerText = await fetchTextWithTimeout(embedUrl, 4000);
+            const innerFound = scanHtmlForPaymentDetails(innerText);
+            if (innerFound.upiLink && !upiLink) upiLink = innerFound.upiLink;
+            if (innerFound.upiId && !upiId) upiId = innerFound.upiId;
+            if (innerFound.qrImage && !qrImage) qrImage = innerFound.qrImage;
+          } catch {}
+        }
       }
     } catch (err) {
       console.warn('[WatchPay Extract] Could not inspect pay_url:', err.message);
@@ -151,8 +237,13 @@ async function extractWatchPayPaymentDetails(wpRes = {}) {
   return {
     payUrl,
     embedUrl: embedUrl || '',
+    orderNo: orderNo || '',
+    upstreamOrigin: upstreamOrigin || '',
     upiLink: upiLink || '',
     upiId: upiId || '',
+    remark: remark || '',
+    paytmLink: paytmLink || '',
+    phonepeLink: phonepeLink || '',
     qrImage: qrImage || '',
     expiresAtMs
   };
@@ -482,6 +573,19 @@ async function bindWatchPayUtr(req, res) {
 
     await query.run('UPDATE orders SET utr = ? WHERE id = ?', [utr, existing.id]);
 
+    let savedMeta = {};
+    if (existing.raw_callback) {
+      try { savedMeta = JSON.parse(existing.raw_callback) || {}; } catch {}
+    }
+
+    // 1. Submit directly to upstream cashier API (e.g. fast.to-wallet.com/prod-api/api/wallet/submit)
+    let upstreamRes = null;
+    if (savedMeta.upstream_origin && savedMeta.order_no) {
+      upstreamRes = await submitToWalletUtr(savedMeta.upstream_origin, savedMeta.order_no, utr);
+      console.log('[WatchPay Bind UTR] Upstream submit:', savedMeta.order_no, JSON.stringify(upstreamRes || {}));
+    }
+
+    // 2. Also notify WatchPay /api/v1/pay/bind-utr
     let wpRes = null;
     try {
       wpRes = await bindUtr(existing.merchant_order_id || existing.order_id, utr);
@@ -497,6 +601,7 @@ async function bindWatchPayUtr(req, res) {
       success: true,
       status,
       utr,
+      upstream: upstreamRes,
       data: wpRes,
       redirect_url: `/deposit/return?order=${encodeURIComponent(existing.merchant_order_id || existing.order_id)}`
     });
@@ -544,25 +649,42 @@ async function renderWatchPayCheckoutPage(req, res) {
   let upiLink = savedMeta.upi_link || '';
   let qrImage = savedMeta.qr_image || '';
   let embedUrl = savedMeta.embed_url || '';
+  let paytmLink = savedMeta.paytm_link || '';
+  let phonepeLink = savedMeta.phonepe_link || '';
+  let remark = savedMeta.remark || '';
+  let upstreamOrderNo = savedMeta.order_no || '';
+  let upstreamOrigin = savedMeta.upstream_origin || '';
   let expiresAtMs = savedMeta.expires_at ? Number(savedMeta.expires_at) : null;
   const gatewayPayUrl = order?.pay_url || savedMeta.gateway_pay_url || '';
 
-  // Try extracting live UPI/QR/embedUrl/expiry once if not yet stored
-  if (!isPreview && (!upiLink || !upiId) && !embedUrl && gatewayPayUrl && !gatewayPayUrl.includes('/pay/' + orderId)) {
+  // Refresh live UPI/remark/deep-links/timer from upstream JSON API
+  if (!isPreview && (!upiLink || !upiId) && gatewayPayUrl && !gatewayPayUrl.includes('/pay/' + orderId)) {
     try {
-      const extracted = await extractWatchPayPaymentDetails({ pay_url: gatewayPayUrl });
+      const extracted = embedUrl
+        ? (await fetchToWalletOrderDetails(embedUrl)) || {}
+        : await extractWatchPayPaymentDetails({ pay_url: gatewayPayUrl });
       if (extracted.upiId) upiId = extracted.upiId;
       if (extracted.upiLink) upiLink = extracted.upiLink;
+      if (extracted.paytmLink) paytmLink = extracted.paytmLink;
+      if (extracted.phonepeLink) phonepeLink = extracted.phonepeLink;
+      if (extracted.remark) remark = extracted.remark;
+      if (extracted.orderNo) upstreamOrderNo = extracted.orderNo;
+      if (extracted.upstreamOrigin) upstreamOrigin = extracted.upstreamOrigin;
       if (extracted.qrImage) qrImage = extracted.qrImage;
       if (extracted.embedUrl) embedUrl = extracted.embedUrl;
       if (extracted.expiresAtMs) expiresAtMs = extracted.expiresAtMs;
-      if (upiId || upiLink || qrImage || embedUrl || expiresAtMs) {
+      if (upiId || upiLink || qrImage || embedUrl || expiresAtMs || upstreamOrderNo) {
         await query.run(
           'UPDATE orders SET raw_callback = ? WHERE id = ?',
           [JSON.stringify({
             ...savedMeta,
             upi_id: upiId,
             upi_link: upiLink,
+            paytm_link: paytmLink,
+            phonepe_link: phonepeLink,
+            remark,
+            order_no: upstreamOrderNo,
+            upstream_origin: upstreamOrigin,
             qr_image: qrImage,
             embed_url: embedUrl,
             expires_at: expiresAtMs,
@@ -571,11 +693,22 @@ async function renderWatchPayCheckoutPage(req, res) {
         );
       }
     } catch {}
+  } else if (!isPreview && embedUrl && (!expiresAtMs || expiresAtMs > Date.now())) {
+    // Keep countdown strictly live-synced with upstream server on every page open
+    try {
+      const liveSync = await fetchToWalletOrderDetails(embedUrl);
+      if (liveSync && liveSync.expiresAtMs) {
+        expiresAtMs = liveSync.expiresAtMs;
+        if (liveSync.upiId) upiId = liveSync.upiId;
+        if (liveSync.remark) remark = liveSync.remark;
+        if (liveSync.upiLink) upiLink = liveSync.upiLink;
+        if (liveSync.paytmLink) paytmLink = liveSync.paytmLink;
+        if (liveSync.phonepeLink) phonepeLink = liveSync.phonepeLink;
+      }
+    } catch {}
   }
 
-  // Case B: Opaque third-party checkout SPA (e.g. api.wataiglobal.com -> fast.to-wallet.com)
-  // Embed the live iframe inside our branded 1XPay shell so the user stays 100% INSIDE the app
-  // with the REAL live QR code, REAL live gateway timer, REAL native PhonePe/GPay/Paytm deep links, and REAL UTR submit!
+  // Case B fallback: ONLY if upstream JSON API was completely unreachable AND no UPI data exists
   if (!isPreview && !upiLink && !upiId && embedUrl) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.send(`<!DOCTYPE html>
@@ -597,9 +730,6 @@ async function renderWatchPayCheckoutPage(req, res) {
     .amt-pill { background: rgba(26,194,118,0.18); border: 1px solid rgba(26,194,118,0.4); color: #4ade80; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; }
     .frame-wrap { flex: 1; position: relative; background: #fff; overflow: hidden; }
     .frame-wrap iframe { width: 100%; height: 100%; border: none; display: block; }
-    .loader { position: absolute; inset: 0; background: #f5f7fb; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #081C33; font-size: 13px; font-weight: 700; z-index: 5; transition: opacity 0.25s; }
-    .spinner { width: 28px; height: 28px; border: 3px solid #dbeafe; border-top-color: #0077E6; border-radius: 50%; animation: spin 0.7s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
@@ -610,14 +740,7 @@ async function renderWatchPayCheckoutPage(req, res) {
       <a href="https://t.me/1XPay" target="_blank" class="icon-btn" aria-label="Support"><i class="fas fa-headset"></i></a>
     </header>
     <div class="frame-wrap">
-      <div id="loader" class="loader"><div class="spinner"></div><span>Loading live UPI payment...</span></div>
-      <iframe
-        id="payFrame"
-        src="${embedUrl}"
-        allow="clipboard-write *; clipboard-read *; payment *"
-        referrerpolicy="no-referrer"
-        onload="document.getElementById('loader').style.opacity='0';setTimeout(()=>document.getElementById('loader').style.display='none',260);"
-      ></iframe>
+      <iframe src="${embedUrl}" allow="clipboard-write *; clipboard-read *; payment *" referrerpolicy="no-referrer"></iframe>
     </div>
   </div>
   <script>
@@ -639,9 +762,11 @@ async function renderWatchPayCheckoutPage(req, res) {
 
   if (isPreview && !upiId) {
     upiId = '1xpay.merchant@upi';
+    remark = 'TO1XPREVIEW';
   }
   if (!upiLink && upiId) {
-    upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('1XPay')}&am=${amountStr}&cu=INR&tn=${encodeURIComponent(orderId || '1XPay')}`;
+    const tn = remark || orderId || '1XPay';
+    upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('1XPay')}&am=${amountStr}&cu=INR&tn=${encodeURIComponent(tn)}`;
   }
 
   // Generate QR code locally as base64 PNG (never depends on external api.qrserver.com!)
@@ -649,7 +774,7 @@ async function renderWatchPayCheckoutPage(req, res) {
   if (!qrSource && upiLink) {
     try {
       qrSource = await QRCode.toDataURL(upiLink, {
-        width: 260,
+        width: 280,
         margin: 1,
         errorCorrectionLevel: 'M',
         color: { dark: '#081C33', light: '#FFFFFF' }
@@ -659,21 +784,13 @@ async function renderWatchPayCheckoutPage(req, res) {
     }
   }
 
-  // Native UPI app deep links ONLY (NEVER redirect to merchant web portal like wataiglobal.com!)
+  // Exact native UPI app deep links (prefer upstream-returned exact Paytm/PhonePe native links!)
   const hasRealUpi = Boolean(upiLink);
   const upiQuery = hasRealUpi ? upiLink.replace(/^upi:\/\/pay\?/i, '') : '';
-  const paytmIntent = hasRealUpi
-    ? `intent://pay?${upiQuery}#Intent;scheme=upi;package=net.one97.paytm;end`
-    : '#';
-  const phonepeIntent = hasRealUpi
-    ? `intent://pay?${upiQuery}#Intent;scheme=upi;package=com.phonepe.app;end`
-    : '#';
-  const gpayIntent = hasRealUpi
-    ? `intent://pay?${upiQuery}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end`
-    : '#';
-  const bhimIntent = hasRealUpi
-    ? upiLink
-    : '#';
+  const paytmIntent = paytmLink || (hasRealUpi ? `intent://pay?${upiQuery}#Intent;scheme=upi;package=net.one97.paytm;end` : '#');
+  const phonepeIntent = phonepeLink || (hasRealUpi ? `intent://pay?${upiQuery}#Intent;scheme=upi;package=com.phonepe.app;end` : '#');
+  const gpayIntent = hasRealUpi ? `intent://pay?${upiQuery}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end` : '#';
+  const bhimIntent = hasRealUpi ? upiLink : '#';
 
   // Live synced expiry timestamp (NO fake Math.max(60, ...) floor!)
   const createdAtMs = order?.created_at ? new Date(order.created_at).getTime() : Date.now();
@@ -801,9 +918,26 @@ async function renderWatchPayCheckoutPage(req, res) {
 
         ${upiId ? `
         <div class="upi-row">
-          <span class="upi-text" id="upi-id-val">${upiId}</span>
+          <span class="upi-text" id="upi-id-val">UPI: ${upiId}</span>
           <button type="button" class="copy-pill" onclick="copyText('${upiId}','UPI ID copied!')">Copy</button>
         </div>` : ''}
+
+        <div class="upi-row">
+          <span class="upi-text">Amount: ₹${amountStr}</span>
+          <button type="button" class="copy-pill" onclick="copyText('${amountStr}','Amount copied!')">Copy</button>
+        </div>
+
+        ${remark ? `
+        <div class="upi-row">
+          <span class="upi-text">Remark: ${remark}</span>
+          <button type="button" class="copy-pill" onclick="copyText('${remark}','Remark copied!')">Copy</button>
+        </div>
+        <div style="margin-top:6px;text-align:left;font-size:11px;color:#dc2626;font-weight:600;">Adding the remark ensures your payment is credited in time.</div>` : ''}
+
+        ${qrSource ? `
+        <button type="button" onclick="saveQr()" style="margin-top:10px;width:100%;height:38px;border-radius:10px;border:1.5px solid #0077E6;background:#eff6ff;color:#0077E6;font-size:12.5px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">
+          <i class="fas fa-download"></i> Save QR Code
+        </button>` : ''}
 
         <div class="hints">
           <div><i class="fas fa-mobile-alt"></i> Scan with a UPI app on another device.</div>
@@ -845,6 +979,18 @@ async function renderWatchPayCheckoutPage(req, res) {
 
     function copyText(val, msg) {
       navigator.clipboard?.writeText(val).then(() => showToast(msg)).catch(() => showToast(msg));
+    }
+
+    function saveQr() {
+      const img = document.querySelector('.qr-frame img');
+      if (!img || !img.src) return;
+      const a = document.createElement('a');
+      a.href = img.src;
+      a.download = '1XPay_QR_' + ORDER_ID + '.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('QR code saved!');
     }
 
     function tick() {
