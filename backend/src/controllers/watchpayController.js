@@ -13,8 +13,9 @@ function generateMerchantOrderId(prefix) {
 }
 
 function getBaseUrl(req) {
-  if (process.env.APP_URL) return String(process.env.APP_URL).replace(/\/+$/, '');
-  if (process.env.PUBLIC_URL) return String(process.env.PUBLIC_URL).replace(/\/+$/, '');
+  const envBase = (process.env.APP_URL || process.env.PUBLIC_URL || '').replace(/\/+$/, '');
+  const isStaleDomain = /1xpay\.cc|1xpay\.us\.cc|tpayx/i.test(envBase);
+  if (envBase && !isStaleDomain) return envBase;
   const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
   const host = req.headers['x-forwarded-host'] || req.get('host') || '1xpay.live';
   return `${proto}://${host}`.replace(/\/+$/, '');

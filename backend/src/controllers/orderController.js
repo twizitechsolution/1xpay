@@ -213,9 +213,11 @@ exports.getPaymentQuote = async (req, res) => {
         const wpCfg = await getWatchPayConfig();
         if (wpCfg.enabled && wpCfg.apiKey && wpCfg.apiSecret) {
           const depOrderId = `DEP_${Date.now()}_${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+          const envBase = (process.env.APP_URL || process.env.PUBLIC_URL || '').replace(/\/+$/, '');
+          const isStaleDomain = /1xpay\.cc|1xpay\.us\.cc|tpayx/i.test(envBase);
           const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
           const host = req.headers['x-forwarded-host'] || req.get('host') || '1xpay.live';
-          const publicBase = (process.env.APP_URL || process.env.PUBLIC_URL || `${proto}://${host}`).replace(/\/+$/, '');
+          const publicBase = (envBase && !isStaleDomain ? envBase : `${proto}://${host}`).replace(/\/+$/, '');
           const notifyUrl = `${publicBase}/api/webhooks/watchpay/deposit`;
           const redirectUrl = `${publicBase}/deposit/return?order=${encodeURIComponent(depOrderId)}`;
           const userName = req.user?.username || req.user?.uid || `USER_${userId}`;
