@@ -1,5 +1,7 @@
 const { query, dbData, idTrackers, saveDb, saveDbAsync, loadDb, getBonusForAmount, getSettingsMap } = require('../db');
 const { getRandomSellerName, getBankNameFromUpi, sanitizeSellerName, sanitizeBankName, getAdminFallbackReceiver } = require('../utils/merchantHelper');
+const { getWatchPayConfig, createDeposit: watchpayCreateDeposit, queryDeposit: watchpayQueryDeposit } = require('../services/watchpayService');
+const { settleDepositAtomic } = require('./watchpayController');
 
 // Helper to generate custom order IDs: gn/gu + YYYYMMDDHHMMSS + 6-digit uppercase hex
 function generateOrderId(prefix) {
@@ -204,6 +206,88 @@ exports.getPaymentQuote = async (req, res) => {
     let receiverDetails = null;
 
     if (assetType === 'INR') {
+      // AUTOMATIC GATEWAY ROUTING: When payment_mode === 'gateway', bypass manual P2P if WatchPay is enabled & configured
+      const liveSettings = (await getSettingsMap()) || {};
+      const activeMode = String(liveSettings.payment_mode || 'gateway').trim().toLowerCase();
+      if (activeMode === 'gateway') {
+        const wpCfg = await getWatchPayConfig();
+        if (wpCfg.enabled && wpCfg.apiKey && wpCfg.apiSecret) {
+          const depOrderId = `DEP_${Date.now()}_${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+          const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+          const host = req.headers['x-forwarded-host'] || req.get('host') || '1xpay.live';
+          const publicBase = (process.env.APP_URL || process.env.PUBLIC_URL || `${proto}://${host}`).replace(/\/+$/, '');
+          const notifyUrl = `${publicBase}/api/webhooks/watchpay/deposit`;
+          const redirectUrl = `${publicBase}/deposit/return?order=${encodeURIComponent(depOrderId)}`;
+          const userName = req.user?.username || req.user?.uid || `USER_${userId}`;
+
+          await query.run(
+            `INSERT INTO orders (order_id, merchant_order_id, gateway, user_id, asset_type, type, amount, actual_amount, quota, expected_income, currency, status, payment_method)
+             VALUES (?, ?, 'watchpay', ?, 'INR', 'Buy', ?, 0, ?, ?, 'INR', 'PENDING', 'WatchPay')`,
+            [depOrderId, depOrderId, userId, amtNum, quota, expectedIncome]
+          );
+
+          try {
+            const wpRes = await watchpayCreateDeposit({
+              merchant_order_id: depOrderId,
+              amount: amtNum,
+              user_name: userName,
+              notify_url: notifyUrl,
+              redirect_url: redirectUrl,
+              currency: 'INR',
+              ext: depOrderId
+            });
+            const platformOrderId = wpRes.order_id || wpRes.platform_order_id || null;
+            const payUrl = wpRes.pay_url || wpRes.data?.pay_url || null;
+            if (!payUrl) {
+              await query.run(
+                "UPDATE orders SET status = 'FAILED', platform_order_id = ?, raw_callback = ?, completed_at = NOW() WHERE merchant_order_id = ?",
+                [platformOrderId, JSON.stringify(wpRes), depOrderId]
+              );
+              return res.status(502).json({ error: wpRes.message || wpRes.error || 'WatchPay did not return a payment URL.' });
+            }
+            await query.run(
+              'UPDATE orders SET platform_order_id = ?, pay_url = ? WHERE merchant_order_id = ?',
+              [platformOrderId, payUrl, depOrderId]
+            );
+            const autoOrder = {
+              order_id: depOrderId,
+              merchant_order_id: depOrderId,
+              platform_order_id: platformOrderId,
+              tempOrderId: depOrderId,
+              asset_type: 'INR',
+              amount: amtNum,
+              expected_income: expectedIncome,
+              quota,
+              status: 'PENDING',
+              gateway: 'watchpay',
+              payment_mode: 'gateway',
+              pay_url: payUrl,
+              receiver_details: {
+                receiver_name: '1XPay WatchPay Gateway',
+                bank_name: 'WatchPay Auto',
+                account_number: '',
+                ifsc_code: '',
+                upi_id: ''
+              }
+            };
+            return res.json({
+              success: true,
+              payment_mode: 'gateway',
+              gateway: 'watchpay',
+              pay_url: payUrl,
+              order: autoOrder,
+              quote: autoOrder
+            });
+          } catch (wpErr) {
+            await query.run(
+              "UPDATE orders SET status = 'FAILED', raw_callback = ?, completed_at = NOW() WHERE merchant_order_id = ?",
+              [JSON.stringify({ error: wpErr.message, response: wpErr.response || null }), depOrderId]
+            );
+            return res.status(502).json({ error: wpErr.message || 'WatchPay payment gateway error. Please try again.' });
+          }
+        }
+      }
+
       loadDb();
 
       // 1. Strict MySQL Query to find P2P receivers:
@@ -985,6 +1069,23 @@ exports.checkOrderStatus = async (req, res) => {
 
     if (order.status === 'Completed') {
       return res.json({ success: true, status: 'Completed', message: 'Order already completed!' });
+    }
+
+    // Query WatchPay API if this order was initiated via WatchPay gateway
+    if (order.gateway === 'watchpay' && !['Completed', 'SUCCESS', 'PARTIAL', 'FAILED'].includes(order.status)) {
+      try {
+        const wpRes = await watchpayQueryDeposit(order.merchant_order_id || order.order_id, 5000);
+        const wpStatus = String(wpRes?.status || wpRes?.data?.status || '').trim().toUpperCase();
+        if (['SUCCESS', 'PARTIAL', 'FAILED'].includes(wpStatus)) {
+          await settleDepositAtomic({ ...(wpRes.data || wpRes), merchant_order_id: order.merchant_order_id || order.order_id, status: wpStatus }, wpRes);
+          if (wpStatus === 'SUCCESS' || wpStatus === 'PARTIAL') {
+            return res.json({ success: true, status: 'Completed', message: 'Order credited via WatchPay!' });
+          }
+          return res.json({ success: true, status: 'FAILED', message: 'Payment failed or expired.' });
+        }
+      } catch (wpErr) {
+        console.warn('[StatusCheck] WatchPay query skipped/failed:', wpErr.message);
+      }
     }
 
     // Only query WinPay API if this order was initiated via WinPay gateway

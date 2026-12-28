@@ -218,18 +218,19 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
 
   const pageTitles = {
     dashboard: 'Dashboard Overview',
-    orders: 'Deposit Orders Queue',
-    users: 'Registered Users Directory',
-    sliders: 'Manage Home Banners',
-    products: 'Manage Investment Products',
-    messages: 'Manage Broadcast Messages',
-    settings: 'Configure Referral Commissions',
-    disputes: 'P2P Disputes Board'
+    orders: 'Deposit Orders',
+    users: 'Users Directory',
+    reports: 'Reports & Analytics',
+    sliders: 'Home Banners',
+    products: 'Manage Products',
+    messages: 'Broadcast Messages',
+    settings: 'Admin Settings',
+    disputes: 'Disputes Board'
   };
 
   return (
     <div className={`flex h-screen overflow-hidden font-sans theme-transition ${
-      theme === 'dark' ? 'bg-[#15162a] text-[#f8fafc]' : 'bg-[#f4f5f9] text-[#1e293b]'
+      theme === 'dark' ? 'bg-[#051324] text-[#eef5fc]' : 'bg-[#f4f7fb] text-[#0f172a]'
     }`}>
       
       {/* Mobile Sidebar Backdrop Overlay */}
@@ -270,16 +271,16 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
           </div>
 
           {/* Nav Items */}
-          <nav className="mt-6 px-4 space-y-1.5">
+          <nav className="mt-5 px-3 space-y-1">
             {[
               { id: 'dashboard', label: 'Dashboard', icon: 'fas fa-chart-line' },
-              { id: 'orders', label: 'Deposit Orders', icon: 'fas fa-shopping-bag' },
+              { id: 'orders', label: 'Deposit Orders', icon: 'fas fa-wallet' },
               { id: 'users', label: 'Users Directory', icon: 'fas fa-users' },
               { id: 'reports', label: 'Reports', icon: 'fas fa-chart-pie' },
               { id: 'sliders', label: 'Home Banners', icon: 'fas fa-image' },
               { id: 'products', label: 'Manage Products', icon: 'fas fa-boxes' },
-              { id: 'messages', label: 'Broadcast Messages', icon: 'fas fa-envelope' },
-              { id: 'settings', label: 'Commission Setup', icon: 'fas fa-percent' },
+              { id: 'messages', label: 'Broadcast Messages', icon: 'fas fa-bullhorn' },
+              { id: 'settings', label: 'Admin Settings', icon: 'fas fa-sliders-h' },
               { id: 'disputes', label: 'Disputes Board', icon: 'fas fa-gavel' }
             ].map(tab => (
               <button
@@ -288,17 +289,17 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
                   setActiveTab(tab.id);
                   setShowProfileDropdown(false);
                   setShowNotificationsDropdown(false);
-                  setIsSidebarOpen(false); // Close sidebar on mobile select
+                  setIsSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl text-xs font-bold tracking-wide uppercase transition-all duration-200 ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[11px] font-bold tracking-wider uppercase transition-all duration-150 ${
                   activeTab === tab.id
-                    ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-lg shadow-indigo-500/20'
+                    ? 'bg-gradient-to-r from-[#0077E6] to-[#28C2FF] text-white shadow-lg shadow-[#0077E6]/25'
                     : theme === 'dark'
-                    ? 'text-slate-400 hover:bg-[#181931] hover:text-white'
-                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                    ? 'text-[#89A9C9] hover:bg-[#0D2644] hover:text-white'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
-                <i className={`${tab.icon} w-5 text-center text-sm`} />
+                <i className={`${tab.icon} w-4 text-center text-xs`} />
                 <span>{tab.label}</span>
               </button>
             ))}
@@ -361,8 +362,9 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
             <h1 className={`text-xs sm:text-base font-black uppercase tracking-wider ${theme === 'dark' ? 'text-white' : 'text-slate-800'} truncate max-w-[120px] sm:max-w-none`}>
               {pageTitles[activeTab]}
             </h1>
-            <span className="text-[8px] sm:text-[9px] bg-emerald-500/10 text-emerald-500 px-1.5 sm:px-2 py-0.5 rounded font-mono uppercase tracking-widest font-black select-none whitespace-nowrap">
-              Port 5001 Active
+            <span className="inline-flex items-center gap-1.5 text-[9px] bg-[#17B877]/15 border border-[#1FD18A]/30 text-[#1FD18A] px-2.5 py-0.5 rounded-full uppercase tracking-widest font-black select-none whitespace-nowrap">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#1FD18A]" />
+              Gateway Online
             </span>
           </div>
 
@@ -394,7 +396,7 @@ const ProtectedLayout = ({ children, token, handleLogout, theme, setTheme }) => 
                         <span className="w-2 h-2 rounded-full bg-amber-500 mt-1 shrink-0" />
                         <div>
                           <span className="font-bold block select-none">Live Connection Connected</span>
-                          <span className="text-[10px] text-slate-500">API port 5001 is active</span>
+                          <span className="text-[10px] text-slate-500">1XPay backend API is online</span>
                         </div>
                       </div>
                       <div className="flex gap-2.5 items-start">
