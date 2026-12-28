@@ -20,7 +20,7 @@ public class MainActivity extends BridgeActivity {
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                     Uri url = request.getUrl();
                     String urlStr = url != null ? url.toString() : "";
-                    if (urlStr.startsWith("upi://") || urlStr.startsWith("intent://") || urlStr.startsWith("paytmmp://") || urlStr.startsWith("phonepe://")) {
+                    if (urlStr.startsWith("upi://") || urlStr.startsWith("intent://") || urlStr.startsWith("paytmmp://") || urlStr.startsWith("phonepe://") || urlStr.startsWith("tez://") || urlStr.startsWith("gpay://")) {
                         try {
                             Intent intent;
                             if (urlStr.startsWith("intent://")) {

@@ -2,6 +2,12 @@
   "appId": "com.onexpay.app",
   "appName": "1XPay",
   "webDir": "dist",
+  "server": {
+    "allowNavigation": [
+      "1xpay.live",
+      "*.1xpay.live"
+    ]
+  },
   "plugins": {
     "CapacitorHttp": {
       "enabled": false

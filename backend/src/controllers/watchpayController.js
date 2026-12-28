@@ -1,3 +1,4 @@
+const QRCode = require('qrcode');
 const { mysqlPool, query } = require('../db');
 const {
   verifySign,
@@ -27,14 +28,93 @@ function isTerminalDepositStatus(status) {
 }
 
 /**
- * Extract real UPI deep link, UPI ID, and QR payload from WatchPay response
- * (checks direct JSON fields first, then briefly fetches pay_url server-side if HTML/JSON).
+ * Extract real UPI deep link, UPI ID, QR payload, expiry timestamp, and iframe embed URL
+ * from WatchPay response (checks direct JSON fields first, then inspects pay_url & 1-hop iframe).
  */
+function parseExpiryMs(src = {}) {
+  const candidates = [
+    src.expires_at,
+    src.expire_at,
+    src.expire_time,
+    src.expired_at,
+    src.expiration_time,
+    src.expiry
+  ];
+  for (const val of candidates) {
+    if (val === undefined || val === null || val === '') continue;
+    if (typeof val === 'number' && val > 0) {
+      return val < 1e12 ? val * 1000 : val;
+    }
+    const str = String(val).trim();
+    if (/^\d{10,13}$/.test(str)) {
+      const n = Number(str);
+      return n < 1e12 ? n * 1000 : n;
+    }
+    const parsed = Date.parse(str);
+    if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+  }
+  const ttl = Number(src.remaining_seconds || src.expire_seconds || src.ttl || src.timeout_seconds || 0);
+  if (ttl > 0 && ttl <= 7200) {
+    return Date.now() + ttl * 1000;
+  }
+  return null;
+}
+
+async function fetchTextWithTimeout(url, timeoutMs = 5000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      method: 'GET',
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36' },
+      signal: controller.signal
+    });
+    return await resp.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function scanHtmlForPaymentDetails(text = '') {
+  let upiLink = '';
+  let upiId = '';
+  let qrImage = '';
+  let embedUrl = '';
+
+  const iframeMatch = text.match(/<iframe[^>]+src=["'](https?:\/\/[^"']+)["']/i);
+  if (iframeMatch) {
+    embedUrl = iframeMatch[1].replace(/&amp;/g, '&');
+  }
+
+  const upiMatch = text.match(/upi:\/\/pay\?[^"'<>\s\\]+/i);
+  if (upiMatch) {
+    upiLink = upiMatch[0].replace(/&amp;/g, '&');
+    const paMatch = upiLink.match(/[?&]pa=([^&]+)/i);
+    if (paMatch) upiId = decodeURIComponent(paMatch[1]);
+  }
+  if (!upiId) {
+    const vpaMatch = text.match(/\b([a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,})\b/);
+    if (vpaMatch) {
+      const cand = vpaMatch[1].toLowerCase();
+      if (!cand.includes('example') && !cand.includes('w3.org') && !cand.includes('cloudflare')) {
+        upiId = vpaMatch[1];
+      }
+    }
+  }
+  const qrMatch = text.match(/data:image\/png;base64,[A-Za-z0-9+/=]+/);
+  if (qrMatch) qrImage = qrMatch[0];
+
+  return { upiLink, upiId, qrImage, embedUrl };
+}
+
 async function extractWatchPayPaymentDetails(wpRes = {}) {
   const src = wpRes.data || wpRes || {};
   let upiLink = src.upi_link || src.upi_url || src.intent_url || src.deeplink || src.deep_link || '';
   let upiId = src.upi_id || src.vpa || src.upi || src.payee_vpa || '';
   let qrImage = src.qr_code || src.qr_url || src.qrcode || src.qr_image || '';
+  let embedUrl = src.embed_url || '';
+  let expiresAtMs = parseExpiryMs(src) || parseExpiryMs(wpRes);
   const payUrl = src.pay_url || wpRes.pay_url || '';
 
   // Parse upi_id from upi://pay?pa=... if provided
@@ -43,45 +123,38 @@ async function extractWatchPayPaymentDetails(wpRes = {}) {
     if (m) upiId = decodeURIComponent(m[1]);
   }
 
-  // Server-side inspect pay_url to grab UPI intent / VPA / QR (4s timeout)
-  if (payUrl && (!upiLink || !upiId)) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
+  // Server-side inspect pay_url (and 1-hop iframe if present) to grab UPI intent / VPA / QR / embedUrl
+  if (payUrl && (!upiLink || !upiId) && !embedUrl) {
     try {
-      const resp = await fetch(payUrl, {
-        method: 'GET',
-        headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36' },
-        signal: controller.signal
-      });
-      const text = await resp.text();
-      const upiMatch = text.match(/upi:\/\/pay\?[^"'<>\s\\]+/i);
-      if (upiMatch) {
-        upiLink = upiMatch[0].replace(/&amp;/g, '&');
-        const paMatch = upiLink.match(/[?&]pa=([^&]+)/i);
-        if (paMatch && !upiId) upiId = decodeURIComponent(paMatch[1]);
-      }
-      if (!upiId) {
-        const vpaMatch = text.match(/\b([a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,})\b/);
-        if (vpaMatch && !vpaMatch[1].toLowerCase().includes('example') && !vpaMatch[1].toLowerCase().includes('w3.org')) {
-          upiId = vpaMatch[1];
-        }
-      }
-      if (!qrImage) {
-        const qrMatch = text.match(/data:image\/png;base64,[A-Za-z0-9+/=]+/);
-        if (qrMatch) qrImage = qrMatch[0];
+      const text = await fetchTextWithTimeout(payUrl, 5000);
+      const found = scanHtmlForPaymentDetails(text);
+      if (found.upiLink && !upiLink) upiLink = found.upiLink;
+      if (found.upiId && !upiId) upiId = found.upiId;
+      if (found.qrImage && !qrImage) qrImage = found.qrImage;
+      if (found.embedUrl && !embedUrl) embedUrl = found.embedUrl;
+
+      // Follow 1-hop iframe if no direct UPI link was found yet
+      if (embedUrl && !upiLink) {
+        try {
+          const innerText = await fetchTextWithTimeout(embedUrl, 4000);
+          const innerFound = scanHtmlForPaymentDetails(innerText);
+          if (innerFound.upiLink && !upiLink) upiLink = innerFound.upiLink;
+          if (innerFound.upiId && !upiId) upiId = innerFound.upiId;
+          if (innerFound.qrImage && !qrImage) qrImage = innerFound.qrImage;
+        } catch {}
       }
     } catch (err) {
       console.warn('[WatchPay Extract] Could not inspect pay_url:', err.message);
-    } finally {
-      clearTimeout(timer);
     }
   }
 
   return {
     payUrl,
+    embedUrl: embedUrl || '',
     upiLink: upiLink || '',
     upiId: upiId || '',
-    qrImage: qrImage || ''
+    qrImage: qrImage || '',
+    expiresAtMs
   };
 }
 
@@ -470,22 +543,98 @@ async function renderWatchPayCheckoutPage(req, res) {
   let upiId = savedMeta.upi_id || '';
   let upiLink = savedMeta.upi_link || '';
   let qrImage = savedMeta.qr_image || '';
+  let embedUrl = savedMeta.embed_url || '';
+  let expiresAtMs = savedMeta.expires_at ? Number(savedMeta.expires_at) : null;
   const gatewayPayUrl = order?.pay_url || savedMeta.gateway_pay_url || '';
 
-  // Try extracting live UPI/QR once if not yet stored
-  if (!isPreview && (!upiLink || !upiId) && gatewayPayUrl && !gatewayPayUrl.includes('/pay/' + orderId)) {
+  // Try extracting live UPI/QR/embedUrl/expiry once if not yet stored
+  if (!isPreview && (!upiLink || !upiId) && !embedUrl && gatewayPayUrl && !gatewayPayUrl.includes('/pay/' + orderId)) {
     try {
       const extracted = await extractWatchPayPaymentDetails({ pay_url: gatewayPayUrl });
       if (extracted.upiId) upiId = extracted.upiId;
       if (extracted.upiLink) upiLink = extracted.upiLink;
       if (extracted.qrImage) qrImage = extracted.qrImage;
-      if (upiId || upiLink || qrImage) {
+      if (extracted.embedUrl) embedUrl = extracted.embedUrl;
+      if (extracted.expiresAtMs) expiresAtMs = extracted.expiresAtMs;
+      if (upiId || upiLink || qrImage || embedUrl || expiresAtMs) {
         await query.run(
           'UPDATE orders SET raw_callback = ? WHERE id = ?',
-          [JSON.stringify({ ...savedMeta, upi_id: upiId, upi_link: upiLink, qr_image: qrImage, gateway_pay_url: gatewayPayUrl }), order.id]
+          [JSON.stringify({
+            ...savedMeta,
+            upi_id: upiId,
+            upi_link: upiLink,
+            qr_image: qrImage,
+            embed_url: embedUrl,
+            expires_at: expiresAtMs,
+            gateway_pay_url: gatewayPayUrl
+          }), order.id]
         );
       }
     } catch {}
+  }
+
+  // Case B: Opaque third-party checkout SPA (e.g. api.wataiglobal.com -> fast.to-wallet.com)
+  // Embed the live iframe inside our branded 1XPay shell so the user stays 100% INSIDE the app
+  // with the REAL live QR code, REAL live gateway timer, REAL native PhonePe/GPay/Paytm deep links, and REAL UTR submit!
+  if (!isPreview && !upiLink && !upiId && embedUrl) {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#081C33">
+  <title>UPI Payment — 1XPay</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    * { box-sizing: border-box; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; background: #051324; color: #0f172a; height: 100%; overflow: hidden; }
+    .shell { max-width: 440px; margin: 0 auto; height: 100vh; height: 100dvh; background: #f5f7fb; display: flex; flex-direction: column; box-shadow: 0 0 40px rgba(0,0,0,0.45); }
+    .topbar { height: 50px; flex-shrink: 0; background: #081C33; border-bottom: 1px solid rgba(40,194,255,0.2); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; color: #fff; }
+    .icon-btn { width: 34px; height: 34px; border-radius: 9px; border: none; background: rgba(255,255,255,0.08); color: #fff; font-size: 14px; display: flex; align-items: center; justify-content: center; cursor: pointer; text-decoration: none; }
+    .brand-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; letter-spacing: -0.01em; }
+    .amt-pill { background: rgba(26,194,118,0.18); border: 1px solid rgba(26,194,118,0.4); color: #4ade80; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+    .frame-wrap { flex: 1; position: relative; background: #fff; overflow: hidden; }
+    .frame-wrap iframe { width: 100%; height: 100%; border: none; display: block; }
+    .loader { position: absolute; inset: 0; background: #f5f7fb; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #081C33; font-size: 13px; font-weight: 700; z-index: 5; transition: opacity 0.25s; }
+    .spinner { width: 28px; height: 28px; border: 3px solid #dbeafe; border-top-color: #0077E6; border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a href="/buy" onclick="history.back();return false;" class="icon-btn" aria-label="Back"><i class="fas fa-chevron-left"></i></a>
+      <div class="brand-title"><span>1XPay UPI</span><span class="amt-pill">₹${amountStr}</span></div>
+      <a href="https://t.me/1XPay" target="_blank" class="icon-btn" aria-label="Support"><i class="fas fa-headset"></i></a>
+    </header>
+    <div class="frame-wrap">
+      <div id="loader" class="loader"><div class="spinner"></div><span>Loading live UPI payment...</span></div>
+      <iframe
+        id="payFrame"
+        src="${embedUrl}"
+        allow="clipboard-write *; clipboard-read *; payment *"
+        referrerpolicy="no-referrer"
+        onload="document.getElementById('loader').style.opacity='0';setTimeout(()=>document.getElementById('loader').style.display='none',260);"
+      ></iframe>
+    </div>
+  </div>
+  <script>
+    const ORDER_ID = ${JSON.stringify(orderId)};
+    setInterval(async () => {
+      try {
+        const r = await fetch('/api/watchpay/deposit/status?order=' + encodeURIComponent(ORDER_ID));
+        const d = await r.json();
+        const st = d?.order?.status;
+        if (st === 'SUCCESS' || st === 'PARTIAL' || st === 'FAILED' || st === 'COMPLETED') {
+          window.location.href = '/deposit/return?order=' + encodeURIComponent(ORDER_ID);
+        }
+      } catch {}
+    }, 4000);
+  </script>
+</body>
+</html>`);
   }
 
   if (isPreview && !upiId) {
@@ -495,29 +644,41 @@ async function renderWatchPayCheckoutPage(req, res) {
     upiLink = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('1XPay')}&am=${amountStr}&cu=INR&tn=${encodeURIComponent(orderId || '1XPay')}`;
   }
 
-  const qrSource = qrImage
-    ? qrImage
-    : upiLink
-      ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=${encodeURIComponent(upiLink)}`
-      : gatewayPayUrl
-        ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=${encodeURIComponent(gatewayPayUrl)}`
-        : '';
+  // Generate QR code locally as base64 PNG (never depends on external api.qrserver.com!)
+  let qrSource = qrImage || '';
+  if (!qrSource && upiLink) {
+    try {
+      qrSource = await QRCode.toDataURL(upiLink, {
+        width: 260,
+        margin: 1,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#081C33', light: '#FFFFFF' }
+      });
+    } catch (qrErr) {
+      console.warn('[WatchPay QR] Local generation failed:', qrErr.message);
+    }
+  }
 
-  const paytmIntent = upiLink
-    ? upiLink.replace(/^upi:\/\//i, 'intent://') + '#Intent;scheme=upi;package=net.one97.paytm;end'
-    : gatewayPayUrl || '#';
-  const phonepeIntent = upiLink
-    ? upiLink.replace(/^upi:\/\//i, 'intent://') + '#Intent;scheme=upi;package=com.phonepe.app;end'
-    : gatewayPayUrl || '#';
-  const gpayIntent = upiLink
-    ? upiLink.replace(/^upi:\/\//i, 'intent://') + '#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end'
-    : gatewayPayUrl || '#';
-  const bhimIntent = upiLink
-    ? upiLink.replace(/^upi:\/\//i, 'intent://') + '#Intent;scheme=upi;package=in.org.npci.upiapp;end'
-    : gatewayPayUrl || '#';
+  // Native UPI app deep links ONLY (NEVER redirect to merchant web portal like wataiglobal.com!)
+  const hasRealUpi = Boolean(upiLink);
+  const upiQuery = hasRealUpi ? upiLink.replace(/^upi:\/\/pay\?/i, '') : '';
+  const paytmIntent = hasRealUpi
+    ? `intent://pay?${upiQuery}#Intent;scheme=upi;package=net.one97.paytm;end`
+    : '#';
+  const phonepeIntent = hasRealUpi
+    ? `intent://pay?${upiQuery}#Intent;scheme=upi;package=com.phonepe.app;end`
+    : '#';
+  const gpayIntent = hasRealUpi
+    ? `intent://pay?${upiQuery}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end`
+    : '#';
+  const bhimIntent = hasRealUpi
+    ? upiLink
+    : '#';
 
+  // Live synced expiry timestamp (NO fake Math.max(60, ...) floor!)
   const createdAtMs = order?.created_at ? new Date(order.created_at).getTime() : Date.now();
-  const initialRemaining = Math.max(60, Math.min(900, Math.floor(((createdAtMs + 15 * 60 * 1000) - Date.now()) / 1000)));
+  const effectiveExpiresAtMs = expiresAtMs || (createdAtMs + 10 * 60 * 1000);
+  const initialRemaining = Math.max(0, Math.floor((effectiveExpiresAtMs - Date.now()) / 1000));
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   return res.send(`<!DOCTYPE html>
@@ -648,9 +809,6 @@ async function renderWatchPayCheckoutPage(req, res) {
           <div><i class="fas fa-mobile-alt"></i> Scan with a UPI app on another device.</div>
           <div><i class="far fa-image"></i> Gallery scans may be limited to ₹2,000.</div>
         </div>
-
-        ${gatewayPayUrl && !gatewayPayUrl.includes('/pay/' + orderId) ? `
-        <a href="${gatewayPayUrl}" class="ext-link"><i class="fas fa-external-link-alt"></i> Open Backup Gateway Checkout</a>` : ''}
       </section>
 
       <!-- UTR Input -->
@@ -674,6 +832,7 @@ async function renderWatchPayCheckoutPage(req, res) {
   <script>
     const ORDER_ID = ${JSON.stringify(orderId || 'PREVIEW')};
     const IS_PREVIEW = ${isPreview ? 'true' : 'false'};
+    const EXPIRES_AT = ${effectiveExpiresAtMs};
     let remaining = ${initialRemaining};
 
     function showToast(msg) {
@@ -689,10 +848,18 @@ async function renderWatchPayCheckoutPage(req, res) {
     }
 
     function tick() {
+      remaining = Math.max(0, Math.floor((EXPIRES_AT - Date.now()) / 1000));
       const m = String(Math.floor(remaining / 60)).padStart(2, '0');
       const s = String(remaining % 60).padStart(2, '0');
-      document.getElementById('timer').textContent = m + ':' + s;
-      if (remaining > 0) remaining--;
+      const el = document.getElementById('timer');
+      if (el) el.textContent = remaining === 0 ? 'Expired' : (m + ':' + s);
+      if (remaining === 0 && !IS_PREVIEW) {
+        const btn = document.getElementById('submit-btn');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Order Expired';
+        }
+      }
     }
     tick();
     setInterval(tick, 1000);

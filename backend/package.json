@@ -17,6 +17,7 @@
     "firebase-admin": "^14.2.0",
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.24.6",
+    "qrcode": "^1.5.4",
     "ws": "^8.21.3"
   },
   "devDependencies": {

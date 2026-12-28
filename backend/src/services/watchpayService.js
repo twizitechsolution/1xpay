@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const { mysqlPool, getSettingsMap } = require('../db');
 
 const DEFAULT_BASE_URL = 'https://watchpay.cc';
-const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_TIMEOUT_MS = 15000;
 
 function normalizeBaseUrl(url) {
   const clean = String(url || DEFAULT_BASE_URL).trim();
