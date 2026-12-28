@@ -53,6 +53,28 @@
     box-shadow: none !important;
     overflow: hidden !important;
   }
+  /* Desktop & tablet: center entire app inside a native mobile frame matching landing page */
+  @media (min-width: 520px) {
+    html, body {
+      background: radial-gradient(circle at 50% 0%, #0d2644 0%, #051324 60%, #030b16 100%) !important;
+    }
+    .phone-frame {
+      width: 440px !important;
+      max-width: 440px !important;
+      left: 50% !important;
+      right: auto !important;
+      transform: translateX(-50%) !important;
+      border-left: 1px solid rgba(40, 194, 255, 0.16) !important;
+      border-right: 1px solid rgba(40, 194, 255, 0.16) !important;
+      box-shadow: 0 0 60px rgba(0, 0, 0, 0.55) !important;
+    }
+    .modal-overlay {
+      left: 50% !important;
+      right: auto !important;
+      width: 440px !important;
+      transform: translateX(-50%) !important;
+    }
+  }
   .nav-bar {
     height: auto !important;
     min-height: 64px !important;

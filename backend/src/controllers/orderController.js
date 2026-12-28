@@ -298,11 +298,14 @@ exports.getPaymentQuote = async (req, res) => {
               quote: autoOrder
             });
           } catch (wpErr) {
-            await query.run(
-              "UPDATE orders SET status = 'FAILED', raw_callback = ?, completed_at = NOW() WHERE merchant_order_id = ?",
-              [JSON.stringify({ error: wpErr.message, response: wpErr.response || null }), depOrderId]
-            );
-            return res.status(502).json({ error: wpErr.message || 'WatchPay payment gateway error. Please try again.' });
+            console.error('[WatchPay CreateDeposit Error]:', wpErr.message, wpErr.status || '', JSON.stringify(wpErr.response || {}));
+            try {
+              await query.run(
+                "UPDATE orders SET status = 'FAILED', raw_callback = ?, completed_at = NOW() WHERE merchant_order_id = ?",
+                [JSON.stringify({ error: wpErr.message, status: wpErr.status || null }), depOrderId]
+              );
+            } catch {}
+            return res.status(502).json({ error: `WatchPay error: ${wpErr.message || 'Please check WatchPay API credentials & try again.'}` });
           }
         }
       }

@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const { mysqlPool, getSettingsMap } = require('../db');
 
 const DEFAULT_BASE_URL = 'https://watchpay.cc';
-const DEFAULT_TIMEOUT_MS = 10000;
+const DEFAULT_TIMEOUT_MS = 8000;
 
 function normalizeBaseUrl(url) {
   const clean = String(url || DEFAULT_BASE_URL).trim();
@@ -152,9 +152,10 @@ async function watchpayPost(endpointPath, rawPayload, timeoutMs = DEFAULT_TIMEOU
     }
 
     if (!response.ok) {
-      const err = new Error(data.message || data.error || `WatchPay HTTP ${response.status}`);
+      const msg = data.detail || data.message || data.error || `WatchPay HTTP ${response.status}`;
+      const err = new Error(String(msg).slice(0, 200));
       err.status = response.status;
-      err.response = data;
+      err.response = typeof data.raw === 'string' ? { raw: data.raw.slice(0, 200) } : data;
       throw err;
     }
 
